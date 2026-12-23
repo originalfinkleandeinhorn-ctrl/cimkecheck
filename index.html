@@ -155,6 +155,22 @@ function straighten(c){
   g.translate(o.width/2,o.height/2);g.rotate(a);g.translate(-c.width/2,-c.height/2);o.m=g.getTransform().multiply(c.m);g.drawImage(c,0,0);return o;
 }
 let flip=false,bar=null;
+// A vonalkód keretének sarkai: a zxing csak egy vékony sávot ad, a magasságot a vonalak alapján mérjük ki.
+function barFrame(c,p,bmpWidth){
+  const q=[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft],cx=q.reduce((a,v)=>a+v.x,0)/4,cy=q.reduce((a,v)=>a+v.y,0)/4;
+  const half=Math.hypot(p.topRight.x-p.topLeft.x,p.topRight.y-p.topLeft.y)/2,a=skew(c),ux=Math.cos(a),uy=Math.sin(a);
+  const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+  const line=o=>{const v=[];for(let t=-half;t<=half;t++){const x=Math.round(cx+ux*t-uy*o),y=Math.round(cy+uy*t+ux*o);
+    if(x<0||y<0||x>=c.width||y>=c.height)return null;const i=(y*c.width+x)*4;v.push(d[i]+d[i+1]*2+d[i+2])}return v};
+  const ref=line(0);if(!ref)return null;
+  const th=(Math.min(...ref)+Math.max(...ref))/2,bits=v=>v.map(x=>x<th),base=bits(ref);
+  // addig tart a vonalkód, amíg a sorban kb. ugyanannyi a vonal és a sötét rész (szöveg és üres papír ettől eltér)
+  const stat=b=>({n:b.reduce((a,x,j)=>a+(j&&x!==b[j-1]?1:0),0),dark:b.filter(x=>x).length/b.length}),mid=stat(base);
+  const reach=dir=>{let o=0,miss=0;for(let i=1;i<half;i++){const v=line(dir*i);if(!v)break;const r=stat(bits(v));
+    if(r.n>mid.n*.75&&Math.abs(r.dark-mid.dark)<.12){o=i;miss=0}else if(++miss>3)break}return o};
+  const up=reach(-1),down=reach(1),k=bmpWidth/c.width;
+  return [[-half,-up],[half,-up],[half,down],[-half,down]].map(([t,o])=>({x:(cx+ux*t-uy*o)*k,y:(cy+uy*t+ux*o)*k}));
+}
 async function decode(bmp){
   await zxingReady;
   flip=false;bar=null;
@@ -164,7 +180,8 @@ async function decode(bmp){
     const gs1=res.filter(r=>r.isValid&&/^\](C1|d2|Q3)$/.test(r.symbologyIdentifier));
     if(gs1.length){const p=gs1[0].position;flip=p.topRight.x<p.topLeft.x;
       const q=[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft],k=bmp.width/c.width;
-      bar={x:q.reduce((a,v)=>a+v.x,0)/4*k,y:q.reduce((a,v)=>a+v.y,0)/4*k,w:Math.hypot(p.topRight.x-p.topLeft.x,p.topRight.y-p.topLeft.y)*k};}
+      bar={x:q.reduce((a,v)=>a+v.x,0)/4*k,y:q.reduce((a,v)=>a+v.y,0)/4*k,w:Math.hypot(p.topRight.x-p.topLeft.x,p.topRight.y-p.topLeft.y)*k};
+      bar.quad=barFrame(c,p,bmp.width);}
     if(gs1.length)return [...new Set(gs1.map(r=>new TextDecoder().decode(r.bytes)))];
   }
   return [];
@@ -237,7 +254,7 @@ function preview(bmp,rows){
   const c=toCanvas(bmp,1100),k=c.width/bmp.width,g=c.getContext('2d');
   for(const r of rows){if(!r.quad)continue;
     const cx=r.quad.reduce((a,p)=>a+p.x,0)/4,cy=r.quad.reduce((a,p)=>a+p.y,0)/4;
-    g.beginPath();r.quad.forEach(p=>g.lineTo((cx+(p.x-cx)*1.15)*k,(cy+(p.y-cy)*1.4)*k));g.closePath();
+    g.beginPath();r.quad.forEach(p=>g.lineTo((cx+(p.x-cx)*(r.pad?1.04:1.15))*k,(cy+(p.y-cy)*(r.pad?1.12:1.4))*k));g.closePath();
     g.lineWidth=7;g.strokeStyle=r.state==='ok'?'#16a34a':'#dc2626';g.stroke();
   }
   c.style.cssText='width:100%;border-radius:8px;margin-top:8px';return c;
@@ -292,7 +309,9 @@ async function handle(f){
   }catch(err){console.error(err);ocr=null;if(mine===run)status('warn','Hiba az olvasásnál, fotózd újra');return}
   if(mine!==run)return;
   const state=finish(rows),d=$('details');d.hidden=false;
-  d.innerHTML='<table>'+rows.filter(r=>r.name!=='Termékkód'||r.state!=='ok').map(r=>`<tr class="${r.state==='bad'?'diff':r.state==='warn'?'unsure':''}"><td>${r.name}</td><td>${esc(r.got||'nem olvasható')}${r.state==='bad'?'<br><small>jó: '+esc(r.want)+'</small>':''}</td></tr>`).join('')+`</table>`;d.append(preview(bmp,rows));
+  d.innerHTML='<table>'+rows.filter(r=>r.name!=='Termékkód'||r.state!=='ok').map(r=>`<tr class="${r.state==='bad'?'diff':r.state==='warn'?'unsure':''}"><td>${r.name}</td><td>${esc(r.got||'nem olvasható')}${r.state==='bad'?'<br><small>jó: '+esc(r.want)+'</small>':''}</td></tr>`).join('')+`</table>`;// vonalkód keret: zöld, ha a benne lévő adatok egyeznek, piros, ha bármelyik eltér
+  const frame=bar&&bar.quad&&code.gtin?[{quad:bar.quad,pad:true,state:code.rows.every(r=>r.state==='ok')?'ok':'bad'}]:[];
+  d.append(preview(bmp,[...rows,...frame]));
   if(navigator.vibrate)navigator.vibrate(state==='ok'?80:[300,100,300]);
   const printedUnsure=state==='warn'&&code.rows.every(r=>r.state==='ok')&&bar;
   if(printedUnsure){
