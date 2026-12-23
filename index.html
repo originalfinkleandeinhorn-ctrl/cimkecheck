@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="hu"><head><meta charset="utf-8">
+<script>for(const m of ["log","info","warn","error","debug"])console[m]=()=>{};</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Címke ellenőrző</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f2f2f2;color:#111;max-width:520px;margin-inline:auto}
+h1{font-size:20px;margin:0 0 12px}
+.box{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px}
+.btn{display:block;width:100%;box-sizing:border-box;border:0;border-radius:12px;padding:18px;margin-bottom:10px;font-size:19px;font-weight:700;text-align:center;background:#1d4ed8;color:#fff}
+.grey{background:#cbd5e1;color:#111}
+label.btn{display:block}
+.sec{background:#ddd;color:#111;font-size:16px;padding:12px}
+#status{font-size:30px;font-weight:800;text-align:center;color:#fff;border-radius:12px;padding:26px 10px;margin-bottom:12px}
+.ok{background:#bbe5c8;color:#14532d!important}.bad{background:#b91c1c}.warn{background:#facc15;color:#111!important}.wait{background:#6b7280}
+table{width:100%;border-collapse:collapse;font-size:17px}td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top;word-break:break-all}
+tr.unsure td{background:#fef9c3}
+tr.diff td{background:#fee2e2;font-weight:700}
+img{width:100%;border-radius:8px;margin-top:8px}
+[hidden]{display:none!important}
+small{color:#555}
+label input,label select{display:block;height:56px;background:#fff;color:#111;border:1px solid #ccc;border-radius:8px;-webkit-appearance:none;appearance:none;width:100%;box-sizing:border-box;font-size:24px;padding:10px;margin:4px 0 10px}
+#calc{font-size:18px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:10px}
+.tile{background:#f1f5f9;border-radius:12px;padding:12px 6px;text-align:center}
+.tile:nth-child(3){grid-column:1/-1}
+.tile span{display:block;font-size:14px;color:#555;margin-bottom:6px}.tile b{font-size:clamp(20px,6.4vw,28px);white-space:nowrap}
+.info ul{margin:8px 0;padding-left:20px}
+.yes{background:#15803d}.no{background:#b91c1c}
+.pyes{background:#bbe5c8;color:#14532d}.pno{background:#f6c6c6;color:#7f1d1d}
+#zoom canvas{width:100%;border-radius:8px}
+</style></head><body>
+<h1>Címke ellenőrző</h1>
+<div id="inputs">
+<div class="box info"><b>Mit ellenőriz az app?</b><ul>
+<li>a vonalkódban a lotot és a lejáratot</li>
+<li>a nyomtatott lotot, lejárati dátumot és cikkszámot</li>
+</ul>Semmit nem tárol.<p id="offline" role="status"><b>Letöltés folyamatban… ne zárd be.</b></p><small>Szövegfelismerés: PaddleOCR (Apache 2.0), ONNX Runtime (MIT)</small></div>
+<div class="box">
+<label>Cikkszám (6 számjegy, 3-mal kezdődik)<input id="art" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+<label>Gyártás napja<input id="date" type="date"></label>
+<label>Szavatosság (nap)<input id="days" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+<div id="calc" role="status"></div>
+</div>
+</div>
+<div id="status" role="status" hidden></div>
+<div id="manual" class="box" hidden><p><b>Nem biztos az olvasás. Nézd meg a képen, és dönts:</b></p><div id="zoom"></div>
+<p id="want"></p><p><b>Ha nem egyezik, vizsgáld meg a címkét.</b></p><label class="btn grey" id="mNext" for="file">Következő címke</label><button class="btn sec" id="mNew">Új címke</button></div>
+<label class="btn pyes" id="shootLabel" hidden><span id="shootText">Címke fotózása</span><input type="file" accept="image/*" capture="environment" id="file" hidden></label>
+<button class="btn sec" id="newProduct" hidden>Új címke</button>
+<div id="details" class="box" hidden></div>
+<script src="zxing.js"></script>
+<script src="ortlib.js"></script>
+<script src="paddle.js"></script>
+<script>
+const zxingReady=fetch('zxing.wasm').then(r=>{if(!r.ok)throw new Error('zxing');return r.arrayBuffer()}).then(w=>ZXingWASM.prepareZXingModule({overrides:{wasmBinary:w}}));
+const $=id=>document.getElementById(id);
+const NAMES={'01':'Termékkód (GTIN)','02':'Tartalom GTIN','10':'Lot','11':'Gyártás','13':'Csomagolás','15':'Min. megőrzi','17':'Lejárat','20':'Változat','21':'Sorozatszám','30':'Darab','37':'Darab','00':'Raklapkód (SSCC)'};
+const FIXED={'00':18,'01':14,'02':14,'11':6,'12':6,'13':6,'15':6,'16':6,'17':6,'20':2};
+const VAR={'10':20,'21':20,'22':20,'30':8,'37':8};
+let exp=null,gtin=null,run=0,ocr=null;
+
+function parseGS1(s){
+  const out={};let i=0;
+  while(i<s.length){
+    if(s[i]==='\x1d'){i++;continue}
+    let ai=s.substr(i,2),len=FIXED[ai],max=VAR[ai];
+    if(/^3[1-6]/.test(ai)){ai=s.substr(i,4);len=6}
+    if(!len&&!max)return null;
+    i+=ai.length;
+    let v;
+    if(len){v=s.substr(i,len);if(v.length!==len||!/^\d+$/.test(v))return null;i+=len}
+    else{let e=s.indexOf('\x1d',i);if(e<0)e=s.length;v=s.slice(i,e);if(!v||v.length>max)return null;i=e}
+    if(ai in out)return null;
+    out[ai]=v;
+  }
+  return out;
+}
+function dateOf(v){
+  const y=2000+ +v.slice(0,2),m=+v.slice(2,4);let d=+v.slice(4);
+  if(m<1||m>12)return null;
+  const last=new Date(y,m,0).getDate();
+  if(!d)d=last; if(d>last)return null;
+  return new Date(y,m-1,d);
+}
+function show(ai,v){
+  if(v===undefined)return '— nincs —';
+  if(['11','13','15','17'].includes(ai)){const d=dateOf(v);return d?d.toLocaleDateString('hu-HU'):'hibás: '+v}
+  return v;
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function status(cls,text){const s=$('status');s.hidden=false;s.className=cls;s.textContent=text}
+const pad=(n,l=2)=>String(n).padStart(l,'0');
+const hu=d=>pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear();
+// A lot: évszám két jegye + az év hányadik napja (3 jegy).
+function production(){
+  const m=$('date').value.match(/^(20\d\d)-(\d\d)-(\d\d)$/);
+  if(!m)return null;
+  const y=+m[1],prod=new Date(y,+m[2]-1,+m[3]);
+  const doy=Math.round((prod-new Date(y,0,1))/864e5)+1;
+  return {y,prod,doy,lot:pad(y%100)+pad(doy,3)};
+}
+function expiry(p){return hu(new Date(p.y,0,p.doy+ +$('days').value.trim()))}
+function compute(){
+  const p=production(),n=$('days').value.trim();
+  const art=$('art').value.trim();
+  if(!p||!/^\d{1,4}$/.test(n)||!+n||!/^3\d{5}$/.test(art))return null;
+  const {y,prod,doy,lot:l}=p;
+  const e=new Date(y,0,doy+ +n);
+  const today=new Date();today.setHours(0,0,0,0);
+  return {art,lot:l,prod,e,yymmdd:pad(e.getFullYear()%100)+pad(e.getMonth()+1)+pad(e.getDate()),date:hu(e),expired:e<today,future:prod>today};
+}
+function refresh(){
+  run++;manual=null;$('manual').hidden=true;exp=compute();gtin=null;
+  for(const id of ['status','details','newProduct'])$(id).hidden=true;
+  $('shootLabel').hidden=!exp;$('shootText').textContent='Címke fotózása';$('shootLabel').className='btn pyes';$('inputs').hidden=false;
+  const p=production();
+  const tile=(name,value)=>`<div class="tile"><span>${name}</span><b>${value}</b></div>`;
+  $('calc').innerHTML='<div class="tiles">'+tile('Keresendő lot',p?'L'+p.lot:'–')+tile('Lejárat',p&&/^\d{1,4}$/.test($('days').value.trim())&&+$('days').value?expiry(p):'–')
+    +tile('Cikkszám',/^3\d{5}$/.test($('art').value.trim())?$('art').value.trim():'–')+'</div>'
+    +(exp&&exp.expired?'<p><b>Ez már lejárt!</b></p>':'')+(exp&&exp.future?'<p><b>A gyártás a jövőben van!</b></p>':'');
+}
+$('date').oninput=$('date').onchange=$('days').oninput=$('art').oninput=()=>refresh();
+function toCanvas(bmp,max){
+  const k=Math.min(1,max/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+  c.getContext('2d',{willReadFrequently:true}).drawImage(bmp,0,0,c.width,c.height);c.m=new DOMMatrix().scale(c.width/bmp.width,c.height/bmp.height);return c;
+}
+// Dőlés: az a szög, ahol a sötét pixelek sorokba rendeződése a legélesebb.
+function skew(src){
+  const k=600/Math.max(src.width,src.height),w=Math.round(src.width*k),h=Math.round(src.height*k);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(src,0,0,w,h);
+  const p=g.getImageData(0,0,w,h).data,l=new Uint8Array(w*h);let sum=0;
+  for(let i=0;i<l.length;i++){l[i]=(p[i*4]+p[i*4+1]*2+p[i*4+2])>>2;sum+=l[i]}
+  const th=sum/l.length*.6,pts=[];
+  for(let y=h>>3;y<h-(h>>3);y++)for(let x=w>>3;x<w-(w>>3);x++)if(l[y*w+x]<th)pts.push(x-w/2,y-h/2);
+  let best=0,top=0;
+  for(let deg=-15;deg<=15;deg+=.5){
+    const a=deg*Math.PI/180,sn=Math.sin(a),cs=Math.cos(a),bins=new Float64Array(1400);
+    for(let i=0;i<pts.length;i+=2)bins[Math.round(pts[i+1]*cs-pts[i]*sn)+700]++;
+    let score=0;for(const v of bins)score+=v*v;
+    if(score>top){top=score;best=a}
+  }
+  return best;
+}
+function straighten(c){
+  let a=-skew(c);if(Math.abs(a)<.026)a=0;if(flip)a+=Math.PI;
+  const o=document.createElement('canvas'),s=Math.abs(Math.sin(a)),k=Math.abs(Math.cos(a));
+  o.width=Math.round(c.width*k+c.height*s);o.height=Math.round(c.width*s+c.height*k);
+  const g=o.getContext('2d',{willReadFrequently:true});g.fillStyle='#999';g.fillRect(0,0,o.width,o.height);
+  g.translate(o.width/2,o.height/2);g.rotate(a);g.translate(-c.width/2,-c.height/2);o.m=g.getTransform().multiply(c.m);g.drawImage(c,0,0);return o;
+}
+let flip=false,bar=null;
+async function decode(bmp){
+  await zxingReady;
+  flip=false;bar=null;
+  for(const max of [2200,3600,1400]){
+    const c=toCanvas(bmp,max);
+    const res=await ZXingWASM.readBarcodes(c.getContext('2d').getImageData(0,0,c.width,c.height),{formats:['Code128','DataMatrix','QRCode'],tryHarder:true,textMode:'Plain',maxNumberOfSymbols:8});
+    const gs1=res.filter(r=>r.isValid&&/^\](C1|d2|Q3)$/.test(r.symbologyIdentifier));
+    if(gs1.length){const p=gs1[0].position;flip=p.topRight.x<p.topLeft.x;
+      const q=[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft],k=bmp.width/c.width;
+      bar={x:q.reduce((a,v)=>a+v.x,0)/4*k,y:q.reduce((a,v)=>a+v.y,0)/4*k,w:Math.hypot(p.topRight.x-p.topLeft.x,p.topRight.y-p.topLeft.y)*k};}
+    if(gs1.length)return [...new Set(gs1.map(r=>new TextDecoder().decode(r.bytes)))];
+  }
+  return [];
+}
+// Zöld csak pontos egyezésre; eltérő, de értelmes érték piros; minden más sárga.
+function checkText(text){
+  const t=text.replace(/[ \t]/g,'');
+  // Az OCR az L-t gyakran 1-nek vagy I-nek olvassa. A lot a sorban bárhol állhat, de külön "szóként".
+  // A zárójeles sort (vonalkód alatti szöveg) kihagyjuk, hogy az ne igazolhassa a nyomtatott lotot.
+  // "L" vagy "1." előtaggal az eltérő szám hiba; pont nélkül csak a pontos egyezés számít.
+  const lines=text.split('\n').filter(l=>!/[()]/.test(l)).flatMap(l=>l.split(/\s+/))
+    .map(w=>w.match(/^[^A-Za-z0-9|]*(L\.?|[1Il|]\.?)(\d{5})[^A-Za-z0-9]*$/)).filter(Boolean);
+  const lots=[...new Set(lines.filter(m=>/^L|\.$/.test(m[1])||m[2]===exp.lot).map(m=>m[2]))];
+  const dates=[...new Set([...t.matchAll(/(?<!\d)(\d\d)[.,](\d\d)[.,](20\d\d)(?!\d)/g)].map(m=>`${m[1]}.${m[2]}.${m[3]}`))];
+  const row=(name,found,want)=>({name,want,got:found.join(', '),state:!found.length?'warn':found.every(v=>v===want)?'ok':'bad'});
+  return [row('Nyomtatott lot',lots,exp.lot),row('Nyomtatott dátum',dates,exp.date)];
+}
+function checkCode(codes){
+  const names=['Vonalkód lot','Vonalkód lejárat','Termékkód'];
+  const unread=why=>names.slice(0,gtin?3:2).map(name=>({name,want:'',got:why,state:'warn'}));
+  if(!codes.length)return {rows:unread('nem olvasható')};
+  if(codes.length>1)return {rows:unread('több eltérő kód a képen')};
+  const d=parseGS1(codes[0]);
+  if(!d||!d['01'])return {rows:unread('ismeretlen kódtartalom')};
+  const date=v=>{if(!v)return '';const x=dateOf(v);return x?hu(x):v};
+  const row=(name,got,want)=>({name,got,want,state:!got?'warn':got===want?'ok':'bad'});
+  const rows=[row('Vonalkód lot',d['10'],exp.lot),row('Vonalkód lejárat',date(d['17']||d['15']),exp.date)];
+  if(gtin)rows.push(row('Termékkód',d['01'],gtin));
+  return {rows,gtin:d['01']};
+}
+function finish(rows){
+  const bad=rows.some(r=>r.state==='bad')||exp.expired,warn=rows.some(r=>r.state==='warn');
+  const state=bad?'bad':warn?'warn':'ok';
+  status(state,bad?(exp.expired?'LEJÁRT – vizsgáld meg a címkét':'ELTÉR – vizsgáld meg a címkét'):warn?'Nem minden olvasható, fotózd újra':'RENDBEN');
+  return state;
+}
+// A vonalkód alatti rész kivágása, kiegyenesítve és felnagyítva (itt van a lot és a dátum).
+function below(bmp,width,clean,above){
+  const probe=toCanvas(bmp,1200);let a=-skew(probe);if(Math.abs(a)<.01)a=0;if(flip)a+=Math.PI;
+  const k=width/(bar.w*1.3),c=document.createElement('canvas');c.width=width;c.height=Math.round(bar.w*.95*k);
+  const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  g.translate(width/2,above?c.height:0);g.scale(k,k);g.rotate(a);g.translate(-bar.x,-bar.y);g.imageSmoothingQuality='high';c.m=g.getTransform();g.drawImage(bmp,0,0);
+  if(clean){
+    const sm=document.createElement('canvas');sm.width=Math.ceil(c.width/40);sm.height=Math.ceil(c.height/40);
+    sm.getContext('2d').drawImage(c,0,0,sm.width,sm.height);
+    const bg=document.createElement('canvas');bg.width=c.width;bg.height=c.height;
+    const b=bg.getContext('2d',{willReadFrequently:true});b.drawImage(sm,0,0,c.width,c.height);
+    g.setTransform(1,0,0,1,0,0);
+    const im=g.getImageData(0,0,c.width,c.height),p=im.data,q=b.getImageData(0,0,c.width,c.height).data;
+    for(let i=0;i<p.length;i+=4){
+      const v=(p[i]+p[i+1]*2+p[i+2])/4,m=(q[i]+q[i+1]*2+q[i+2])/4||1;
+      p[i]=p[i+1]=p[i+2]=Math.max(0,Math.min(255,(v/m-.55)*255/.4));
+    }
+    g.putImageData(im,0,0);
+  }
+  return c;
+}
+// A megtalált szó négy sarka az eredeti fotó koordinátáiban.
+function locate(c,i,got){
+  const want=got.split(', ')[0];
+  const w=c.words.find(w=>{const t=w.text.replace(/,/g,'.');return i===2?t.replace(/\D/g,'')===want:i?t.includes(want):!/[()]/.test(t)&&new RegExp('(L|1|I|l|\\|)\\.?'+want).test(t)});
+  if(!w)return null;
+  let r=w.rect;const inv=c.m.inverse();
+  // A cikkszám kerete néha a fölötte lévő sorba is belelóg: 6 számjegy magassága kb. a szélesség harmada.
+  if(false)r={left:r.left,right:r.right,bottom:r.bottom,top:Math.max(r.top,r.bottom-(r.right-r.left)*.34)};
+  return [[r.left,r.top],[r.right,r.top],[r.right,r.bottom],[r.left,r.bottom]].map(([x,y])=>inv.transformPoint(new DOMPoint(x,y)));
+}
+// Kicsinyített fotó, rajta bekeretezve a megtalált nyomtatott szövegek.
+function preview(bmp,rows){
+  const c=toCanvas(bmp,1100),k=c.width/bmp.width,g=c.getContext('2d');
+  for(const r of rows){if(!r.quad)continue;
+    const cx=r.quad.reduce((a,p)=>a+p.x,0)/4,cy=r.quad.reduce((a,p)=>a+p.y,0)/4;
+    g.beginPath();r.quad.forEach(p=>g.lineTo((cx+(p.x-cx)*1.15)*k,(cy+(p.y-cy)*1.4)*k));g.closePath();
+    g.lineWidth=7;g.strokeStyle=r.state==='ok'?'#16a34a':'#dc2626';g.stroke();
+  }
+  c.style.cssText='width:100%;border-radius:8px;margin-top:8px';return c;
+}
+// Cikkszám: a várt szám külön szóként, eltérőnek csak az önálló sorban álló 3xxxxx számít.
+function checkArticle(text){
+  const own=[...text.matchAll(/^[^\dA-Za-z\n]*(3\d{5})[^\dA-Za-z\n]*$/gm)].map(m=>m[1]);
+  if(text.split(/\s+/).includes(exp.art))own.push(exp.art);
+  const found=[...new Set(own)];
+  return [{name:'Cikkszám',want:exp.art,got:found.join(', '),state:!found.length?'warn':found.every(v=>v===exp.art)?'ok':'bad'}];
+}
+// A teljes címke kivágása a vonalkód körül, kiegyenesítve.
+function labelCrop(bmp){
+  const probe=toCanvas(bmp,1200);let a=-skew(probe);if(Math.abs(a)<.01)a=0;if(flip)a+=Math.PI;
+  const k=1600/(bar.w*1.4),c=document.createElement('canvas');c.width=1600;c.height=Math.round(bar.w*2*k);
+  const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  g.translate(c.width/2,c.height/2);g.scale(k,k);g.rotate(a);g.translate(-bar.x,-bar.y);g.imageSmoothingQuality='high';c.m=g.getTransform();g.drawImage(bmp,0,0);
+  return c;
+}
+// Először a címke, ha valami nem egyértelmű, a teljes fotó is. Ellentmondás esetén sárga, soha nem zöld.
+async function printed(bmp){
+  const tries=[...(bar?[()=>labelCrop(bmp)]:[]),()=>straighten(toCanvas(bmp,1800))];
+  const seen=[[],[],[]];let rows;
+  for(const t of tries){
+    const c=t(),text=await readText(c);
+    rows=[...checkText(text),...checkArticle(text)];
+    rows.forEach((r,i)=>{if(r.state!=='warn')seen[i].push({...r,quad:locate(c,i,r.got)})});
+    if(seen.every(x=>x.some(r=>r.state==='ok')||x.length>1))break;
+  }
+  return rows.map((r,i)=>{
+    const x=seen[i];
+    if(!x.length)return {...r,state:'warn',got:''};
+    if(x.every(v=>v.state===x[0].state&&v.got===x[0].got))return x[0];
+    return {...r,state:'warn',got:'bizonytalan olvasás'};
+  });
+}
+$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)handle(f)};
+let manual=null;
+function dropManual(){$('manual').hidden=true;manual=null}
+async function handle(f){
+  if(!exp)return;
+  dropManual();
+  const mine=++run;$('shootLabel').hidden=false;$('details').hidden=true;
+  status('wait','Olvasom… (pár másodperc)');
+  await new Promise(r=>setTimeout(r,60));
+  let code,rows,bmp;
+  try{
+    bmp=await createImageBitmap(f);
+    code=checkCode(await decode(bmp));
+    const text=await printed(bmp);
+    rows=[...code.rows,...text];
+  }catch(err){console.error(err);ocr=null;if(mine===run)status('warn','Hiba az olvasásnál, fotózd újra');return}
+  if(mine!==run)return;
+  const state=finish(rows),d=$('details');d.hidden=false;
+  d.innerHTML='<table>'+rows.filter(r=>r.name!=='Termékkód'||r.state!=='ok').map(r=>`<tr class="${r.state==='bad'?'diff':r.state==='warn'?'unsure':''}"><td>${r.name}</td><td>${esc(r.got||'nem olvasható')}${r.state==='bad'?'<br><small>jó: '+esc(r.want)+'</small>':''}</td></tr>`).join('')+`</table>`;d.append(preview(bmp,rows));
+  if(navigator.vibrate)navigator.vibrate(state==='ok'?80:[300,100,300]);
+  const printedUnsure=state==='warn'&&code.rows.every(r=>r.state==='ok')&&bar;
+  if(printedUnsure){
+    manual={gtin:code.gtin};
+    const unsure=n=>rows.some(r=>r.name===n&&r.state==='warn');
+    $('zoom').replaceChildren(...[unsure('Cikkszám')&&below(bmp,1100,false,true),(unsure('Nyomtatott lot')||unsure('Nyomtatott dátum'))&&below(bmp,1100,false)].filter(Boolean));
+    $('want').innerHTML='A címkén ennek kell lennie: <b>'+exp.art+'</b> cikkszám, <b>L'+exp.lot+'</b> és <b>'+exp.date+'</b>';
+    status('warn','Döntsd el szemmel');$('manual').hidden=false;$('shootLabel').hidden=true;$('newProduct').hidden=true;$('inputs').hidden=true;$('details').hidden=true;$('status').scrollIntoView();return;
+  }
+  settle(state,code.gtin);
+}
+function actions(state){
+  $('shootLabel').className='btn grey';
+  $('shootText').textContent=state==='warn'?'Újrafotózás':'Következő címke';
+  $('newProduct').hidden=false;$('inputs').hidden=true;
+}
+function settle(state,code){
+  actions(state);
+  if(state==='ok')gtin=gtin||code; // az első jó címke rögzíti a termékkódot
+  $('status').scrollIntoView();
+}
+$('mNext').onclick=()=>{if(manual)gtin=gtin||manual.gtin}; // továbblépés = szemmel elfogadva
+
+$('newProduct').onclick=$('mNew').onclick=()=>{$('art').value='';$('date').value='';$('days').value='';refresh();scrollTo(0,0)};
+refresh();
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const w=reg.installing;
+    if(w)w.addEventListener('statechange',()=>{if(w.state==='redundant'&&!reg.active)$('offline').textContent='A letöltés nem sikerült. Frissítsd az oldalt wifin.'});
+    return navigator.serviceWorker.ready;
+  }).then(()=>$('offline').textContent='Offline használatra kész.').catch(()=>$('offline').textContent='Offline mód itt nem elérhető.');
+}else $('offline').textContent='Offline mód itt nem elérhető.';
+</script></body></html>
