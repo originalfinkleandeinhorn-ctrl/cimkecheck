@@ -65,7 +65,8 @@ td+td{text-align:right;word-break:break-word}
 td i{font-style:normal;margin-right:8px}
 tr.unsure td{background:#fef9c3}
 tr.diff td{background:#fee2e2}
-.want{white-space:nowrap;margin-left:4px}
+#diffs{display:flex;flex-direction:column;gap:6px;padding:0 14px;font-size:15px}
+#diffs i{font-style:normal;margin-right:8px}
 td i{margin-right:8px}
 tr.diff td i{margin-right:5px}
 .sad{flex:1;display:flex;align-items:center;justify-content:center;min-height:130px}
@@ -100,6 +101,7 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 <div id="shot" hidden></div>
 <p id="want" hidden>A címkén ennek kell lennie:</p>
 <div id="details" class="box" hidden></div>
+<div id="diffs" hidden></div>
 <div id="retake" hidden>
 <div class="box"><b>Tipp:</b> legyen az egész címke a képen, egyenesen, jó fényben vagy vakuval.</div>
 <div class="sad"><svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="#c4c4c4" stroke-width="5" stroke-linecap="round"><circle cx="60" cy="60" r="52"/><circle cx="42" cy="48" r="5" fill="#c4c4c4" stroke="none"/><circle cx="78" cy="48" r="5" fill="#c4c4c4" stroke="none"/><path d="M38 86 Q60 66 82 86"/></svg></div>
@@ -169,7 +171,7 @@ function compute(){
   const today=new Date();today.setHours(0,0,0,0);
   return {art,lot:l,prod,e,yymmdd:pad(e.getFullYear()%100)+pad(e.getMonth()+1)+pad(e.getDate()),date:hu(e),expired:e<today,future:prod>today};
 }
-const RESULT=['status','shot','want','details','retake'];
+const RESULT=['status','shot','want','details','diffs','retake'];
 function clearResult(){manual=null;for(const id of RESULT)$(id).hidden=true}
 // Cikkszám-lista (cikkszám;nap). Csak a telefonon tárolódik, a netre nem megy fel.
 const LKEY='cimke-lista';
@@ -338,6 +340,14 @@ function finish(rows){
 }
 const ORDER=['Cikkszám','Vonalkód lot','Vonalkód lejárat','Nyomtatott lot','Nyomtatott lejárat','Termékkód'];
 const MARK={ok:'<i class="m-ok" aria-label="egyezik">✓</i>',bad:'<i class="m-bad" aria-label="eltér">✕</i>',q:'<i class="m-q" aria-label="bizonytalan">?</i>'};
+// Eltérés esetén a táblázat alatt szövegesen is: miben tér el.
+const WHERE={'Cikkszám':'a cikkszámban','Vonalkód lot':'a lotszámban','Nyomtatott lot':'a lotszámban','Vonalkód lejárat':'a lejáratban','Nyomtatott lejárat':'a lejáratban','Termékkód':'a termékkódban'};
+function diffs(rows){
+  const bad=rows.filter(r=>r.state==='bad').sort((a,b)=>ORDER.indexOf(a.name)-ORDER.indexOf(b.name));
+  const el=$('diffs');
+  el.innerHTML=[...new Set(bad.map(r=>WHERE[r.name]))].map(w=>'<div>'+MARK.bad+'Eltérés '+w+'</div>').join('');
+  el.hidden=!bad.length;
+}
 // manual: a várt érték látszik, a bizonytalan sorok előtt kérdőjel.
 function table(rows,manual){
   const want=r=>r.name==='Nyomtatott lot'?'L'+exp.lot:r.want;
@@ -345,7 +355,7 @@ function table(rows,manual){
   return '<table>'+list.map(r=>{
     const cls=r.state==='bad'?'diff':r.state==='warn'&&!manual?'unsure':'';
     const value=manual?(r.state==='ok'?MARK.ok:MARK.q)+esc(want(r)):r.state==='warn'?esc(r.got||'nem olvasható')
-      :r.state==='bad'?MARK.bad+'<b>'+esc(r.got)+'</b> <span class="want">('+esc(r.want)+')</span>':MARK.ok+esc(r.got);
+      :r.state==='bad'?MARK.bad+'<b>'+esc(r.got)+'</b>':MARK.ok+esc(r.got);
     return `<tr class="${cls}"><td>${r.name}</td><td>${value}</td></tr>`;
   }).join('')+'</table>';
 }
@@ -458,7 +468,7 @@ async function handle(f){
     d.innerHTML=table(rows,true);d.hidden=false;shot.hidden=false;$('want').hidden=false;
     actions('ok');return;
   }
-  d.innerHTML=table(rows,false);d.hidden=false;
+  d.innerHTML=table(rows,false);d.hidden=false;diffs(rows);
   if(state==='warn')$('retake').hidden=false;
   else{
     // vonalkód keret: zöld, ha a benne lévő adatok egyeznek, piros, ha bármelyik eltér
