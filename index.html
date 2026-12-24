@@ -170,7 +170,8 @@ const RESULT=['status','shot','want','details','retake'];
 function clearResult(){manual=null;for(const id of RESULT)$(id).hidden=true}
 // Cikkszám-lista (cikkszám;nap). Csak a telefonon tárolódik, a netre nem megy fel.
 const LKEY='cimke-lista';
-let list=null,auto=false;
+// A saját (betöltött) lista elsőbbséget kap; ha nincs, a repóban lévő demo-lista.csv töltődik be.
+let list=null,demo=null,auto=false;
 try{const v=JSON.parse(localStorage.getItem(LKEY));if(v&&v.items)list=v}catch(e){}
 // Hibás vagy ellentmondó sor esetén az egész fájlt elutasítjuk: inkább ne legyen lista, mint rossz.
 function parseList(text){
@@ -188,9 +189,10 @@ function parseList(text){
 }
 function showList(){
   const n=list?Object.keys(list.items).length:0;
-  $('listInfo').textContent=list?n+' cikkszám, betöltve: '+list.date:'Nincs cikkszám-lista';
-  $('listLoad').firstChild.textContent=list?'Csere':'Lista betöltése';
-  $('listDel').hidden=!list;
+  const own=list&&!list.demo;
+  $('listInfo').textContent=own?n+' cikkszám, betöltve: '+list.date:list?'Demo lista: '+n+' cikkszám':'Nincs cikkszám-lista';
+  $('listLoad').firstChild.textContent=own?'Csere':'Lista betöltése';
+  $('listDel').hidden=!own;
 }
 const listed=art=>list&&Object.prototype.hasOwnProperty.call(list.items,art)?list.items[art]:null;
 // Cikkszám változásakor a listából jött nap nem maradhat bent egy másik termékhez.
@@ -232,7 +234,7 @@ $('listFile').onchange=async e=>{
 $('listDel').onclick=()=>{
   if(!confirm('Törlöd a cikkszám-listát a telefonról?'))return;
   try{localStorage.removeItem(LKEY)}catch(e){}
-  list=null;$('listMsg').textContent='';showList();fill();refresh();
+  list=demo;$('listMsg').textContent='';showList();fill();refresh();
 };
 showList();
 function toCanvas(bmp,max){
@@ -469,6 +471,18 @@ function actions(state){
 }
 $('shootLabel').onclick=()=>{if(manual)gtin=gtin||manual.gtin}; // továbblépés = szemmel elfogadva
 $('newProduct').onclick=()=>{$('art').value='';$('date').value='';$('days').value='';auto=false;refresh();scrollTo(0,0)};
+// Demo lista: ha a fájl nincs fent, az app lista nélkül működik tovább.
+fetch('demo-lista.csv',{cache:'no-cache'}).then(r=>r.ok?r.text():null).then(t=>{
+  if(t===null)return;
+  const r=parseList(t);
+  if(r.error){$('listMsg').textContent='Demo lista: '+r.error;return}
+  demo={demo:true,items:r.items};
+  if(list)return;
+  list=demo;showList();
+  if($('inputs').hidden)return; // eredmény látszik, azt nem töröljük
+  if(!$('days').value)fill();
+  refresh();
+}).catch(()=>{});
 refresh();
 const offline=(t,err)=>{$('offline').textContent=t;$('offline').className=err?'err':''};
 if('serviceWorker' in navigator){
