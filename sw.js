@@ -1,5 +1,5 @@
 // Egyszer letölt mindent, utána a gyorsítótárból fut.
-const CACHE='cimke-5a1189ad4f';
+const CACHE='cimke-868352f528';
 const FILES=['./', 'index.html', 'paddle.js', 'zxing.js', 'ortlib.js', 'zxing.wasm', 'ort.wasm.1', 'ort.wasm.2', 'ort.wasm.3', 'det.onnx.1', 'det.onnx.2', 'rec.onnx.1', 'rec.onnx.2', 'rec.onnx.3', 'rec.onnx.4', 'dict.json', 'manifest.webmanifest', 'icon.png'];
 const DEMO='demo-lista.csv'; // nem kötelező fájl: neten frissül, offline a mentett változat
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))).then(()=>c.add(new Request(DEMO,{cache:'reload'})).catch(()=>{}))).then(()=>self.skipWaiting())));
