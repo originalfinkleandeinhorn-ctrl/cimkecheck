@@ -28,10 +28,15 @@ input::-webkit-date-and-time-value{text-align:left;margin:0;line-height:42px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
 .tiles span{display:block;font-size:11px;color:#555}
 .tiles b{font-size:16px}
-.note{margin:8px 0 0;font-size:14px}
+.note{margin:6px 0 0;font-size:13px}
 .legend{display:flex;flex-direction:column;gap:8px}
 .legend div{display:flex;align-items:center;gap:10px}
 .legend i{width:18px;display:flex;justify-content:center;font-style:normal}
+.list span{flex:1;min-width:0}
+.list{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #eee;padding-top:8px;font-size:12px;color:#555}
+.list label,.list button{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid #ccc;border-radius:10px;background:#fff;color:#111;font:600 13px -apple-system,system-ui,sans-serif}
+#listMsg{flex-basis:100%;color:#b91c1c;font-weight:700}
+#listMsg:empty{display:none}
 .lic{font-size:11px;color:#666;text-align:center}
 .m-ok{color:#15803d;font-weight:700}
 .m-bad{color:#b91c1c;font-weight:800}
@@ -70,6 +75,10 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 <div class="pair"><label class="f">Gyártás napja<input id="date" type="date"></label>
 <label class="f">Szavatosság (nap)<input id="days" inputmode="numeric" maxlength="4" autocomplete="off"></label></div>
 <div id="calc" role="status"></div>
+<div class="list"><span id="listInfo"></span>
+<label id="listLoad">Lista betöltése<input type="file" id="listFile" accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden></label>
+<button type="button" id="listDel" hidden>Törlés</button>
+<div id="listMsg" role="alert"></div></div>
 </div>
 <div class="box"><b>Tipp:</b> legyen az egész címke a képen, egyenesen, jó fényben vagy vakuval.</div>
 <div class="box legend">
@@ -154,16 +163,72 @@ function compute(){
 }
 const RESULT=['status','shot','want','details','retake'];
 function clearResult(){manual=null;for(const id of RESULT)$(id).hidden=true}
+// Cikkszám-lista (cikkszám;nap). Csak a telefonon tárolódik, a netre nem megy fel.
+const LKEY='cimke-lista';
+let list=null,auto=false;
+try{const v=JSON.parse(localStorage.getItem(LKEY));if(v&&v.items)list=v}catch(e){}
+// Hibás vagy ellentmondó sor esetén az egész fájlt elutasítjuk: inkább ne legyen lista, mint rossz.
+function parseList(text){
+  const items={};
+  const lines=text.replace(/^\uFEFF/,'').split(/\r\n|\r|\n/);
+  for(let i=0;i<lines.length;i++){
+    const l=lines[i].trim();
+    if(!l||(!i&&!/\d/.test(l)))continue;
+    const m=l.match(/^"?(3\d{5})"?\s*[;,\t]\s*"?([1-9]\d{0,3})"?[;,\t]*$/);
+    if(!m)return {error:'Hibás sor a fájlban: '+(i+1)+'. sor.'};
+    if(m[1] in items&&items[m[1]]!==+m[2])return {error:'Két különböző nap ugyanahhoz: '+m[1]+'.'};
+    items[m[1]]=+m[2];
+  }
+  return Object.keys(items).length?{items}:{error:'A fájlban nincs cikkszám.'};
+}
+function showList(){
+  const n=list?Object.keys(list.items).length:0;
+  $('listInfo').textContent=list?n+' cikkszám, betöltve: '+list.date:'Nincs cikkszám-lista';
+  $('listLoad').firstChild.textContent=list?'Csere':'Lista betöltése';
+  $('listDel').hidden=!list;
+}
+const listed=art=>list&&Object.prototype.hasOwnProperty.call(list.items,art)?list.items[art]:null;
+// Cikkszám változásakor a listából jött nap nem maradhat bent egy másik termékhez.
+function fill(){
+  const d=listed($('art').value.trim());
+  if(d!==null){$('days').value=d;auto=true}
+  else if(auto){$('days').value='';auto=false}
+}
+function listNote(art,n){
+  if(!list||!/^3\d{5}$/.test(art))return '';
+  const d=listed(art);
+  if(d===null)return 'Nincs a listában, írd be kézzel a szavatosságot.';
+  if(n===String(d))return 'Szavatosság a listából.';
+  return '<b>Eltér a listától, ott '+d+' nap.</b>';
+}
 function refresh(){
   run++;clearResult();exp=compute();gtin=null;
   $('newProduct').hidden=true;$('shootLabel').hidden=!exp;$('shootText').textContent='Címke fotózása';$('shootLabel').className='first';$('inputs').hidden=false;
   const p=production(),art=$('art').value.trim(),n=$('days').value.trim();
   const tile=(name,value)=>`<div><span>${name}</span><b>${value}</b></div>`;
   $('calc').innerHTML='<div class="tiles">'+tile('Cikkszám',/^3\d{5}$/.test(art)?art:'–')+tile('Keresendő lot',p?'L'+p.lot:'–')+tile('Lejárat',p&&/^\d{1,4}$/.test(n)&&+n?expiry(p):'–')+'</div>'
+    +(listNote(art,n)?'<p class="note">'+listNote(art,n)+'</p>':'')
     +(/^\d{6}$/.test(art)&&art[0]!=='3'?'<p class="note"><b>A cikkszám 3-mal kezdődik.</b></p>':'')
     +(exp&&exp.expired?'<p class="note"><b>Ez már lejárt!</b></p>':'')+(exp&&exp.future?'<p class="note"><b>A gyártás a jövőben van!</b></p>':'');
 }
-$('date').oninput=$('date').onchange=$('days').oninput=$('art').oninput=()=>refresh();
+$('date').oninput=$('date').onchange=()=>refresh();
+$('days').oninput=()=>{auto=false;refresh()};
+$('art').oninput=()=>{fill();refresh()};
+$('listFile').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  let r;try{r=parseList(await f.text())}catch(err){r={error:'A fájl nem olvasható.'}}
+  if(r.error){$('listMsg').textContent=r.error+(list?' A régi lista maradt.':'');return}
+  list={date:hu(new Date()),items:r.items};$('listMsg').textContent='';
+  try{localStorage.setItem(LKEY,JSON.stringify(list));if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}
+  catch(err){$('listMsg').textContent='Nem sikerült elmenteni, csak a bezárásig marad meg.'}
+  showList();fill();refresh();
+};
+$('listDel').onclick=()=>{
+  if(!confirm('Törlöd a cikkszám-listát a telefonról?'))return;
+  try{localStorage.removeItem(LKEY)}catch(e){}
+  list=null;$('listMsg').textContent='';showList();fill();refresh();
+};
+showList();
 function toCanvas(bmp,max){
   const k=Math.min(1,max/Math.max(bmp.width,bmp.height));
   const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
@@ -397,7 +462,7 @@ function actions(state){
   $('newProduct').hidden=false;
 }
 $('shootLabel').onclick=()=>{if(manual)gtin=gtin||manual.gtin}; // továbblépés = szemmel elfogadva
-$('newProduct').onclick=()=>{$('art').value='';$('date').value='';$('days').value='';refresh();scrollTo(0,0)};
+$('newProduct').onclick=()=>{$('art').value='';$('date').value='';$('days').value='';auto=false;refresh();scrollTo(0,0)};
 refresh();
 const offline=(t,err)=>{$('offline').textContent=t;$('offline').className=err?'err':''};
 if('serviceWorker' in navigator){

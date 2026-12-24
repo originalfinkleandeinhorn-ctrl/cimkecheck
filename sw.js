@@ -1,5 +1,5 @@
 // Egyszer letölt mindent, utána a gyorsítótárból fut.
-const CACHE='cimke-24602b2b48';
+const CACHE='cimke-d9e5638897';
 const FILES=['./', 'index.html', 'paddle.js', 'zxing.js', 'ortlib.js', 'zxing.wasm', 'ort.wasm.1', 'ort.wasm.2', 'ort.wasm.3', 'det.onnx.1', 'det.onnx.2', 'rec.onnx.1', 'rec.onnx.2', 'rec.onnx.3', 'rec.onnx.4', 'dict.json', 'manifest.webmanifest', 'icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('cimke-')&&n!==CACHE).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
