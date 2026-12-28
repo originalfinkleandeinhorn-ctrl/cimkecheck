@@ -303,6 +303,7 @@ async function decode(bmp){
   }
   return [];
 }
+let packedLabel=false; // "Csomagolva" címke: a lot és a dátum a vonalkód FÖLÖTT van
 // Zöld csak pontos egyezésre; eltérő, de értelmes érték piros; minden más sárga.
 function checkText(text){
   const t=text.replace(/[ \t]/g,'');
@@ -313,8 +314,13 @@ function checkText(text){
     .map(w=>w.match(/^[^A-Za-z0-9|]*(L\.?|[1Il|]\.?)(\d{5})[^A-Za-z0-9]*$/)).filter(Boolean);
   const lots=[...new Set(lines.filter(m=>/^L|\.$/.test(m[1])||m[2]===exp.lot).map(m=>m[2]))];
   const dates=[...new Set([...t.matchAll(/(?<!\d)(\d\d)[.,](\d\d)[.,](20\d\d)(?!\d)/g)].map(m=>`${m[1]}.${m[2]}.${m[3]}`))];
+  // Ha a címkén "Csomagolva" szerepel, a gyártás és a mai nap közé eső dátum a csomagolás napja, nem lejárat.
+  const packed=/csomago[l1i]va|csomagol[áa]snapja/i.test(t),now=new Date();
+  const packDay=v=>{const [d,m,y]=v.split('.').map(Number),x=new Date(y,m-1,d);return x.getDate()===d&&x>=exp.prod&&x<=now};
+  if(packed)packedLabel=true;
+  const expiries=packed?dates.filter(v=>v===exp.date||!packDay(v)):dates;
   const row=(name,found,want)=>({name,want,got:found.join(', '),state:!found.length?'warn':found.every(v=>v===want)?'ok':'bad'});
-  return [row('Nyomtatott lot',lots,exp.lot),row('Nyomtatott lejárat',dates,exp.date)];
+  return [row('Nyomtatott lot',lots,exp.lot),row('Nyomtatott lejárat',expiries,exp.date)];
 }
 function checkCode(codes){
   const names=['Vonalkód lot','Vonalkód lejárat','Termékkód'];
@@ -449,6 +455,7 @@ async function handle(f){
   if(!exp)return;
   clearResult();
   const mine=++run;
+  packedLabel=false;
   $('inputs').hidden=true;$('shootLabel').hidden=true;$('newProduct').hidden=true;
   status('wait','Olvasom…','pár másodperc');scrollTo(0,0);
   await new Promise(r=>setTimeout(r,60));
@@ -467,7 +474,10 @@ async function handle(f){
     manual={gtin:code.gtin};
     const unsure=n=>rows.some(r=>r.name===n&&r.state==='warn');
     shot.className='zoom';
-    shot.replaceChildren(...[unsure('Cikkszám')&&below(bmp,1100,false,true),(unsure('Nyomtatott lot')||unsure('Nyomtatott lejárat'))&&below(bmp,1100,false)].filter(Boolean));
+    // A nyomtatott mezők a vonalkód fölött is lehetnek: ilyenkor a fölötte lévő részt nagyítjuk.
+    const up=packedLabel||rows.some(r=>/^Nyomtatott/.test(r.name)&&r.quad&&(r.quad.reduce((a,p)=>a+p.y,0)/4<bar.y)!==flip);
+    const fields=unsure('Nyomtatott lot')||unsure('Nyomtatott lejárat');
+    shot.replaceChildren(...[(unsure('Cikkszám')||up&&fields)&&below(bmp,1100,false,true),!up&&fields&&below(bmp,1100,false)].filter(Boolean));
     status('warn','Döntsd el szemmel','nem biztos az olvasás');
     d.innerHTML=table(rows,true);d.hidden=false;seek(rows);shot.hidden=false;
     actions('ok');return;
