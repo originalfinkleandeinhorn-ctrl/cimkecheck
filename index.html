@@ -136,6 +136,8 @@ function parseGS1(s){
   }
   return out;
 }
+// Kiegészítő kód (pl. csak változat és darabszám): nincs benne termékkód, lot vagy dátum, ezért kihagyjuk.
+const extraCode=s=>{const d=parseGS1(s);return !!d&&!['01','02','10','15','17'].some(k=>k in d)};
 function dateOf(v){
   const y=2000+ +v.slice(0,2),m=+v.slice(2,4);let d=+v.slice(4);
   if(m<1||m>12)return null;
@@ -294,7 +296,7 @@ async function decode(bmp){
   for(const max of [2200,3600,1400]){
     const c=toCanvas(bmp,max);
     const res=await ZXingWASM.readBarcodes(c.getContext('2d').getImageData(0,0,c.width,c.height),{formats:['Code128','DataMatrix','QRCode'],tryHarder:true,textMode:'Plain',maxNumberOfSymbols:8});
-    const gs1=res.filter(r=>r.isValid&&/^\](C1|d2|Q3)$/.test(r.symbologyIdentifier));
+    const gs1=res.filter(r=>r.isValid&&/^\](C1|d2|Q3)$/.test(r.symbologyIdentifier)&&!extraCode(new TextDecoder().decode(r.bytes)));
     if(gs1.length){const p=gs1[0].position;flip=p.topRight.x<p.topLeft.x;
       const q=[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft],k=bmp.width/c.width;
       bar={x:q.reduce((a,v)=>a+v.x,0)/4*k,y:q.reduce((a,v)=>a+v.y,0)/4*k,w:Math.hypot(p.topRight.x-p.topLeft.x,p.topRight.y-p.topLeft.y)*k};
@@ -330,12 +332,14 @@ function checkCode(codes){
   if(!codes.length)return {rows:unread('nem olvasható')};
   if(codes.length>1)return {rows:unread('több eltérő kód a képen')};
   const d=parseGS1(codes[0]);
-  if(!d||!d['01'])return {rows:unread('ismeretlen kódtartalom')};
+  // (02) = a kartonban lévő termék kódja; van címke, ahol ez áll a (01) helyett.
+  const id=d&&(d['01']||d['02']);
+  if(!id)return {rows:unread('ismeretlen kódtartalom')};
   const date=v=>{if(!v)return '';const x=dateOf(v);return x?hu(x):v};
   const row=(name,got,want)=>({name,got,want,state:!got?'warn':got===want?'ok':'bad'});
   const rows=[row('Vonalkód lot',d['10'],exp.lot),row('Vonalkód lejárat',date(d['17']||d['15']),exp.date)];
-  if(gtin)rows.push(row('Termékkód',d['01'],gtin));
-  return {rows,gtin:d['01']};
+  if(gtin)rows.push(row('Termékkód',id,gtin));
+  return {rows,gtin:id};
 }
 function finish(rows){
   const bad=rows.some(r=>r.state==='bad')||exp.expired,warn=rows.some(r=>r.state==='warn');
