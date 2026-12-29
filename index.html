@@ -97,7 +97,7 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 <div><i class="m-bad" aria-hidden="true">✕</i><span>eltér, vizsgáld meg a címkét</span></div>
 <div><i aria-hidden="true"><span class="m-q">?</span></i><span>bizonytalan, nézd meg szemmel</span></div>
 </div>
-<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.29 14:42</div>
+<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.29 16:26</div>
 </div>
 <div id="status" role="status" hidden></div>
 <div id="shot" hidden></div>
@@ -251,7 +251,7 @@ function toCanvas(bmp,max){
   c.getContext('2d',{willReadFrequently:true}).drawImage(bmp,0,0,c.width,c.height);c.m=new DOMMatrix().scale(c.width/bmp.width,c.height/bmp.height);return c;
 }
 // Dőlés: az a szög, ahol a sötét pixelek sorokba rendeződése a legélesebb.
-function skew(src){
+function skew(src,range=15){
   const k=600/Math.max(src.width,src.height),w=Math.round(src.width*k),h=Math.round(src.height*k);
   const c=document.createElement('canvas');c.width=w;c.height=h;
   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(src,0,0,w,h);
@@ -260,7 +260,7 @@ function skew(src){
   const th=sum/l.length*.6,pts=[];
   for(let y=h>>3;y<h-(h>>3);y++)for(let x=w>>3;x<w-(w>>3);x++)if(l[y*w+x]<th)pts.push(x-w/2,y-h/2);
   let best=0,top=0;
-  for(let deg=-15;deg<=15;deg+=.5){
+  for(let deg=-range;deg<=range;deg+=.5){
     const a=deg*Math.PI/180,sn=Math.sin(a),cs=Math.cos(a),bins=new Float64Array(1400);
     for(let i=0;i<pts.length;i+=2)bins[Math.round(pts[i+1]*cs-pts[i]*sn)+700]++;
     let score=0;for(const v of bins)score+=v*v;
@@ -301,11 +301,36 @@ async function decode(bmp){
     const gs1=res.filter(r=>r.isValid&&/^\](C1|d2|Q3)$/.test(r.symbologyIdentifier)&&!extraCode(new TextDecoder().decode(r.bytes)));
     if(gs1.length){const p=gs1[0].position;flip=p.topRight.x<p.topLeft.x;
       const q=[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft],k=bmp.width/c.width;
-      bar={x:q.reduce((a,v)=>a+v.x,0)/4*k,y:q.reduce((a,v)=>a+v.y,0)/4*k,w:Math.hypot(p.topRight.x-p.topLeft.x,p.topRight.y-p.topLeft.y)*k};
+      bar={angle:Math.atan2(p.topRight.y-p.topLeft.y,p.topRight.x-p.topLeft.x),x:q.reduce((a,v)=>a+v.x,0)/4*k,y:q.reduce((a,v)=>a+v.y,0)/4*k,w:Math.hypot(p.topRight.x-p.topLeft.x,p.topRight.y-p.topLeft.y)*k};
       bar.quad=barFrame(c,p,bmp.width);}
     if(gs1.length)return [...new Set(gs1.map(r=>new TextDecoder().decode(r.bytes)))];
   }
   return [];
+}
+// A fotó elforgatása (legfeljebb 3000 px-re kicsinyítve: az iPhone ennél nagyobb vásznat nem mindig bír el).
+function turn(bmp,a){
+  const c=toCanvas(bmp,3000),o=document.createElement('canvas'),s=Math.abs(Math.sin(a)),k=Math.abs(Math.cos(a));
+  o.width=Math.round(c.width*k+c.height*s);o.height=Math.round(c.width*s+c.height*k);
+  const g=o.getContext('2d');g.fillStyle='#999';g.fillRect(0,0,o.width,o.height);g.imageSmoothingQuality='high';
+  g.translate(o.width/2,o.height/2);g.rotate(a);g.drawImage(c,-c.width/2,-c.height/2);return createImageBitmap(o);
+}
+// Erősen ferde címke: a vonalkódot csak kiegyenesítve lehet olvasni, ezért a fotót forgatjuk, és azzal dolgozunk tovább.
+async function orient(bmp){
+  let codes=await decode(bmp);
+  if(!codes.length){
+    const found=-skew(toCanvas(bmp,1200),45),rad=d=>d*Math.PI/180;
+    for(const a of [found,rad(30),rad(-30),rad(45)]){
+      if(Math.abs(a)<rad(5))continue;
+      const t=await turn(bmp,a),c=await decode(t);
+      if(c.length){bmp=t;codes=c;break}
+    }
+  }
+  // oldalra dőlt vagy még mindig ferde vonalkód: a saját szöge szerint egyenesítünk (a fejjel lefelé állást a flip kezeli)
+  if(codes.length&&Math.abs(Math.sin(bar.angle))>Math.sin(.26)){
+    const t=await turn(bmp,-bar.angle),c=await decode(t);
+    if(c.length){bmp=t;codes=c}else await decode(bmp);
+  }
+  return [bmp,codes];
 }
 let packedLabel=false; // "Csomagolva" címke: a lot és a dátum a vonalkód FÖLÖTT van
 // Zöld csak pontos egyezésre; eltérő, de értelmes érték piros; minden más sárga.
@@ -471,7 +496,8 @@ async function handle(f){
   let code,rows,bmp;
   try{
     bmp=await createImageBitmap(f);
-    code=checkCode(await decode(bmp));
+    let codes;[bmp,codes]=await orient(bmp);
+    code=checkCode(codes);
     const text=await printed(bmp);
     rows=[...code.rows,...text];
   }catch(err){console.error(err);ocr=null;if(mine===run){status('warn','Fotózd újra','hiba az olvasásnál');$('retake').hidden=false;actions('warn')}return}
