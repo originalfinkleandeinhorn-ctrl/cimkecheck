@@ -75,8 +75,10 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 #newProduct{flex:1;background:#F0F4BF}
 #shootLabel{flex:2;background:#d8e2dc}
 #shootLabel.first{color:#14532d}
+#update[hidden]{display:none!important}
 </style></head><body>
 <header><h1>Címke ellenőrző</h1><span id="offline" role="status">Letöltés… ne zárd be</span></header>
+<button type="button" id="update" hidden style="display:block;width:calc(100% - 28px);margin:0 14px 10px;padding:12px;border:0;border-radius:12px;background:#D4F0F0;color:#111;font-family:inherit;font-size:16px;font-weight:700" onclick="location.reload()">Új verzió letöltve – Frissítés</button>
 <div id="inputs">
 <div class="mag"><svg width="96" height="96" viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="#c4c4c4" stroke-width="7" stroke-linecap="round"><circle cx="50" cy="50" r="38"/><path d="M79 79 L108 108"/></svg></div>
 <div class="box form">
@@ -95,7 +97,7 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 <div><i class="m-bad" aria-hidden="true">✕</i><span>eltér, vizsgáld meg a címkét</span></div>
 <div><i aria-hidden="true"><span class="m-q">?</span></i><span>bizonytalan, nézd meg szemmel</span></div>
 </div>
-<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)</div>
+<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.29 14:40</div>
 </div>
 <div id="status" role="status" hidden></div>
 <div id="shot" hidden></div>
@@ -521,7 +523,12 @@ fetch('demo-lista.csv',{cache:'no-cache'}).then(r=>r.ok?r.text():null).then(t=>{
 refresh();
 const offline=(t,err)=>{$('offline').textContent=t;$('offline').className=err?'err':''};
 if('serviceWorker' in navigator){
-  navigator.serviceWorker.register('sw.js').then(reg=>{
+  // Ha már futott egy régi változat, és átvette az új: felajánljuk a frissítést (magától nem tölt újra).
+  let running=navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(running)$('update').hidden=false;running=navigator.serviceWorker.controller});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    // A telefon sokszor csak a háttérből hozza vissza az appot, ilyenkor is nézzünk új verziót.
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})});
     const w=reg.installing;
     if(w)w.addEventListener('statechange',()=>{if(w.state==='redundant'&&!reg.active)offline('Letöltés sikertelen, frissíts',true)});
     return navigator.serviceWorker.ready;
