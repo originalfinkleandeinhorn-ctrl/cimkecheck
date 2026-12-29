@@ -314,7 +314,8 @@ function checkText(text){
   // "L" vagy "1." előtaggal az eltérő szám hiba; pont nélkül csak a pontos egyezés számít.
   const lines=text.split('\n').filter(l=>!/[()]/.test(l))
     // Van címke, ahol szóköz van az L és a szám között ("L 26362").
-    .flatMap(l=>l.replace(/(^|\s)(L\.?)\s+(?=\d{5}(?!\d))/g,'$1$2').split(/\s+/))
+    // A német címkén "LOT: 26363" áll, ez ugyanazt jelenti, mint az "L26363".
+    .flatMap(l=>l.replace(/(^|\s)L[O0]T\s*[:.]?\s*(?=\d{5}(?!\d))/gi,'$1L').replace(/(^|\s)(L\.?)\s+(?=\d{5}(?!\d))/g,'$1$2').split(/\s+/))
     .map(w=>w.match(/^[^A-Za-z0-9|]*(L\.?|[1Il|]\.?)(\d{5})[^A-Za-z0-9]*$/)).filter(Boolean);
   const lots=[...new Set(lines.filter(m=>/^L|\.$/.test(m[1])||m[2]===exp.lot).map(m=>m[2]))];
   const dates=[...new Set([...t.matchAll(/(?<!\d)(\d\d)[.,](\d\d)[.,](20\d\d)(?!\d)/g)].map(m=>`${m[1]}.${m[2]}.${m[3]}`))];
@@ -399,7 +400,7 @@ function below(bmp,width,clean,above){
 // A megtalált szó négy sarka az eredeti fotó koordinátáiban.
 function locate(c,i,got){
   const want=got.split(', ')[0];
-  const w=c.words.find(w=>{const t=w.text.replace(/,/g,'.');return i===2?t.replace(/\D/g,'')===want:i?t.includes(want):!/[()]/.test(t)&&new RegExp('(L|1|I|l|\\|)\\.?\\s*'+want).test(t)});
+  const w=c.words.find(w=>{const t=w.text.replace(/,/g,'.');return i===2?t.replace(/\D/g,'')===want:i?t.includes(want):!/[()]/.test(t)&&new RegExp('(L[O0]T\\s*[:.]?|L|1|I|l|\\|)\\.?\\s*'+want).test(t)});
   if(!w)return null;
   let r=w.rect;const inv=c.m.inverse();
   // A cikkszám kerete néha a fölötte lévő sorba is belelóg: 6 számjegy magassága kb. a szélesség harmada.
