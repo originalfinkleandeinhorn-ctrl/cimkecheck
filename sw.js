@@ -1,6 +1,6 @@
 // Egyszer letölt mindent, utána a gyorsítótárból fut. Frissítéskor csak a változott fájlokat tölti le.
-const CACHE='cimke-bcef63f81d';
-const HASHES={'index.html': 'e5270fac39cc84da', 'paddle.js': 'f46df9faf81c6c47', 'zxing.js': '456a27a109cfc601', 'ortlib.js': 'e7237afc71a64d8d', 'zxing.wasm': '98354cd653ca45dd', 'ort.wasm.1': '95aef352f1196749', 'ort.wasm.2': '5231b24299d01c66', 'ort.wasm.3': '079abd591c77c0f8', 'det.onnx.1': 'd9ca99b24a0ca8d8', 'det.onnx.2': '9627e04b77e048c5', 'rec.onnx.1': '28b908681984a466', 'rec.onnx.2': '19f42be18b435cb3', 'rec.onnx.3': '9db2edd4d88efdbd', 'rec.onnx.4': '82d1157b916dd60f', 'dict.json': 'e6948b0b16c8d2c1', 'manifest.webmanifest': '572f1b9ad9e593c4', 'icon.png': '938739cda6ca62f8', './': 'e5270fac39cc84da'};
+const CACHE='cimke-8a75379306';
+const HASHES={'index.html': '8a132b6e6b3f2a45', 'paddle.js': 'f46df9faf81c6c47', 'zxing.js': '456a27a109cfc601', 'ortlib.js': 'e7237afc71a64d8d', 'zxing.wasm': '98354cd653ca45dd', 'ort.wasm.1': '95aef352f1196749', 'ort.wasm.2': '5231b24299d01c66', 'ort.wasm.3': '079abd591c77c0f8', 'det.onnx.1': 'd9ca99b24a0ca8d8', 'det.onnx.2': '9627e04b77e048c5', 'rec.onnx.1': '28b908681984a466', 'rec.onnx.2': '19f42be18b435cb3', 'rec.onnx.3': '9db2edd4d88efdbd', 'rec.onnx.4': '82d1157b916dd60f', 'dict.json': 'e6948b0b16c8d2c1', 'manifest.webmanifest': '572f1b9ad9e593c4', 'icon.png': '938739cda6ca62f8', './': '8a132b6e6b3f2a45'};
 const DEMO='demo-lista.csv'; // nem kötelező fájl: neten frissül, offline a mentett változat
 const hash=async res=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await res.arrayBuffer()))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16);
 async function install(){

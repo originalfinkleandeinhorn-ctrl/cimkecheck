@@ -24,6 +24,10 @@ h1{font-size:19px;margin:0}
 label.f{display:block;min-width:0;font-size:13px;color:#444}
 label.f input{display:block;width:100%;min-width:0;height:44px;margin-top:4px;padding:0 12px;border:1px solid #ccc;border-radius:10px;background:#fff;color:#111;font:16px -apple-system,system-ui,sans-serif;-webkit-appearance:none;appearance:none}
 label.f input[type=date]{display:flex;align-items:center;line-height:42px;padding-top:0;padding-bottom:0}
+/* a lot elején az L adott, csak az 5 számjegyet kell beírni */
+.lotbox{display:block;position:relative;margin-top:4px}
+.lotbox b{position:absolute;left:12px;top:0;font-family:-apple-system,system-ui,sans-serif;line-height:44px;font-size:16px;font-weight:400;color:#111}
+label.f .lotbox input{margin-top:0;padding-left:23px}
 input::-webkit-date-and-time-value{text-align:left;margin:0;line-height:42px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
 .tiles span{display:block;font-size:11px;color:#555}
@@ -64,6 +68,7 @@ td+td{text-align:right;word-break:break-word}
 td i{font-style:normal;margin-right:8px}
 tr.unsure td{background:#fef9c3}
 tr.diff td{background:#fee2e2}
+.eannote{margin:8px 0 0;font-size:13px;color:#555}
 #diffs{display:flex;flex-direction:column;gap:6px;padding:0 14px;font-size:15px}
 #diffs i{font-style:normal;margin-right:8px}
 #details i.solo{margin:0}
@@ -80,11 +85,12 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 <header><h1>Címke ellenőrző</h1><span id="offline" role="status">Letöltés… ne zárd be</span></header>
 <button type="button" id="update" hidden style="display:block;width:calc(100% - 28px);margin:0 14px 10px;padding:12px;border:0;border-radius:12px;background:#E2D6F5;color:#111;font-family:inherit;font-size:16px;font-weight:700" onclick="location.reload()">Új verzió elérhető – Frissítés</button>
 <div id="inputs">
-<div class="mag"><svg width="96" height="96" viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="#c4c4c4" stroke-width="7" stroke-linecap="round"><circle cx="50" cy="50" r="38"/><path d="M79 79 L108 108"/></svg></div>
+<div class="mag"><svg width="54" height="34" viewBox="0 0 54 34" aria-hidden="true" fill="#b4b4b4"><rect x="0" width="3" height="26" rx="0.5"/><rect x="5" width="1.5" height="26" rx="0.5"/><rect x="8.5" width="1.5" height="26" rx="0.5"/><rect x="12" width="4" height="26" rx="0.5"/><rect x="18" width="1.5" height="26" rx="0.5"/><rect x="22" width="3" height="26" rx="0.5"/><rect x="27" width="1.5" height="26" rx="0.5"/><rect x="30.5" width="4" height="26" rx="0.5"/><rect x="36.5" width="1.5" height="26" rx="0.5"/><rect x="40" width="1.5" height="26" rx="0.5"/><rect x="43" width="3" height="26" rx="0.5"/><circle cx="39" cy="19" r="9.5" fill="#f2f2f2" stroke="#f2f2f2" stroke-width="7"/><g fill="none" stroke="#777" stroke-width="2.5" stroke-linecap="round"><circle cx="39" cy="19" r="9.5"/><path d="M46 26 L52 32"/></g></svg></div>
 <div class="box form">
 <label class="f">Cikkszám<input id="art" inputmode="numeric" maxlength="6" autocomplete="off"></label>
 <div class="pair"><label class="f">Gyártás napja<input id="date" type="date"></label>
-<label class="f">Szavatosság (nap)<input id="days" inputmode="numeric" maxlength="4" autocomplete="off"></label></div>
+<label class="f">vagy lot<span class="lotbox"><b aria-hidden="true">L</b><input id="lot" inputmode="numeric" maxlength="6" autocomplete="off"></span></label></div>
+<label class="f">Szavatosság (nap)<input id="days" inputmode="numeric" maxlength="4" autocomplete="off"></label>
 <div id="calc" role="status"></div>
 <div class="list"><span id="listInfo"></span>
 <label id="listLoad">Lista betöltése<input type="file" id="listFile" accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden></label>
@@ -97,7 +103,7 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 <div><i class="m-bad" aria-hidden="true">✕</i><span>eltér, vizsgáld meg a címkét</span></div>
 <div><i aria-hidden="true"><span class="m-q">?</span></i><span>bizonytalan, nézd meg szemmel</span></div>
 </div>
-<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.29 17:42</div>
+<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.30 10:39</div>
 </div>
 <div id="status" role="status" hidden></div>
 <div id="shot" hidden></div>
@@ -164,6 +170,12 @@ function production(){
   const doy=Math.round((prod-new Date(y,0,1))/864e5)+1;
   return {y,prod,doy,lot:pad(y%100)+pad(doy,3)};
 }
+// Kézzel beírt lotból a gyártás napja. Nem létező napnál (pl. 400.) null.
+function dateFromLot(v){
+  if(!/^\d{5}$/.test(v))return null;
+  const y=2000+ +v.slice(0,2),n=+v.slice(2),d=new Date(y,0,n);
+  return n&&d.getFullYear()===y?y+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()):null;
+}
 function expiry(p){return hu(new Date(p.y,0,p.doy+ +$('days').value.trim()))}
 function compute(){
   const p=production(),n=$('days').value.trim();
@@ -224,10 +236,13 @@ function refresh(){
   const tile=(name,value)=>`<div><span>${name}</span><b>${value}</b></div>`;
   $('calc').innerHTML='<div class="tiles">'+tile('Cikkszám',/^3\d{5}$/.test(art)?art:'–')+tile('Keresendő lot',p?'L'+p.lot:'–')+tile('Lejárat',p&&/^\d{1,4}$/.test(n)&&+n?expiry(p):'–')+'</div>'
     +(listNote(art,n)?'<p class="note alert">'+ALERT+'<span>'+listNote(art,n)+'</span></p>':'')
+    +($('lot').value.length===5&&!dateFromLot($('lot').value)?'<p class="note"><b>Nincs ilyen lot: L'+$('lot').value+'.</b></p>':'')
     +(/^\d{6}$/.test(art)&&art[0]!=='3'?'<p class="note"><b>A cikkszám 3-mal kezdődik.</b></p>':'')
     +(exp&&exp.expired?'<p class="note"><b>Ez már lejárt!</b></p>':'')+(exp&&exp.future?'<p class="note"><b>A gyártás a jövőben van!</b></p>':'');
 }
-$('date').oninput=$('date').onchange=()=>refresh();
+// A dátum és a lot ugyanazt jelenti: amelyiket megadod, a másik kitöltődik.
+$('date').oninput=$('date').onchange=()=>{const p=production();$('lot').value=p?p.lot:'';refresh()};
+$('lot').oninput=()=>{const v=$('lot').value.replace(/\D/g,'').slice(0,5);$('lot').value=v;$('date').value=dateFromLot(v)||'';refresh()};
 $('days').oninput=()=>{auto=false;refresh()};
 $('art').oninput=()=>{fill();refresh()};
 $('listFile').onchange=async e=>{
@@ -275,7 +290,8 @@ function straighten(c){
   const g=o.getContext('2d',{willReadFrequently:true});g.fillStyle='#999';g.fillRect(0,0,o.width,o.height);
   g.translate(o.width/2,o.height/2);g.rotate(a);g.translate(-c.width/2,-c.height/2);o.m=g.getTransform().multiply(c.m);g.drawImage(c,0,0);return o;
 }
-let flip=false,bar=null;
+// ean: a címkén olvasható EAN-13 van (abban nincs lot és dátum)
+let flip=false,bar=null,ean=false;
 // A vonalkód keretének sarkai: a zxing csak egy vékony sávot ad, a magasságot a vonalak alapján mérjük ki.
 function barFrame(c,p,bmpWidth){
   const q=[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft],cx=q.reduce((a,v)=>a+v.x,0)/4,cy=q.reduce((a,v)=>a+v.y,0)/4;
@@ -297,13 +313,21 @@ async function decode(bmp){
   flip=false;bar=null;
   for(const max of [2200,3600,1400]){
     const c=toCanvas(bmp,max);
-    const res=await ZXingWASM.readBarcodes(c.getContext('2d').getImageData(0,0,c.width,c.height),{formats:['Code128','DataMatrix','QRCode'],tryHarder:true,textMode:'Plain',maxNumberOfSymbols:8});
+    const res=await ZXingWASM.readBarcodes(c.getContext('2d').getImageData(0,0,c.width,c.height),{formats:['Code128','DataMatrix','QRCode','EAN13'],tryHarder:true,textMode:'Plain',maxNumberOfSymbols:8});
     const gs1=res.filter(r=>r.isValid&&/^\](C1|d2|Q3)$/.test(r.symbologyIdentifier)&&!extraCode(new TextDecoder().decode(r.bytes)));
+    if(res.some(r=>r.isValid&&r.symbologyIdentifier==='E0'.padStart(3,']')))ean=true;
     if(gs1.length){const p=gs1[0].position;flip=p.topRight.x<p.topLeft.x;
       const q=[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft],k=bmp.width/c.width;
       bar={angle:Math.atan2(p.topRight.y-p.topLeft.y,p.topRight.x-p.topLeft.x),x:q.reduce((a,v)=>a+v.x,0)/4*k,y:q.reduce((a,v)=>a+v.y,0)/4*k,w:Math.hypot(p.topRight.x-p.topLeft.x,p.topRight.y-p.topLeft.y)*k};
       bar.quad=barFrame(c,p,bmp.width);}
     if(gs1.length)return [...new Set(gs1.map(r=>new TextDecoder().decode(r.bytes)))];
+  }
+  // Az EAN-13 nagy képen néha nem olvasható, kisebben igen.
+  for(const max of [1100,800]){
+    if(ean)break;
+    const c=toCanvas(bmp,max);
+    const res=await ZXingWASM.readBarcodes(c.getContext('2d').getImageData(0,0,c.width,c.height),{formats:['EAN13'],tryHarder:true});
+    if(res.some(r=>r.isValid))ean=true;
   }
   return [];
 }
@@ -316,10 +340,12 @@ function turn(bmp,a){
 }
 // Erősen ferde címke: a vonalkódot csak kiegyenesítve lehet olvasni, ezért a fotót forgatjuk, és azzal dolgozunk tovább.
 async function orient(bmp){
+  ean=false;
   let codes=await decode(bmp);
   if(!codes.length){
     const found=-skew(toCanvas(bmp,1200),45),rad=d=>d*Math.PI/180;
-    for(const a of [found,rad(30),rad(-30),rad(45)]){
+    // EAN-13 mellett csak a becsült dőlésszöget próbáljuk (hátha mégis van GS1 kód is a címkén).
+    for(const a of ean?[found]:[found,rad(30),rad(-30),rad(45)]){
       if(Math.abs(a)<rad(5))continue;
       const t=await turn(bmp,a),c=await decode(t);
       if(c.length){bmp=t;codes=c;break}
@@ -355,6 +381,8 @@ function checkText(text){
   return [row('Nyomtatott lot',lots,exp.lot),row('Nyomtatott lejárat',expiries,exp.date)];
 }
 function checkCode(codes){
+  // Csak EAN-13 (nincs GS1 kód): a vonalkódban nincs mit ellenőrizni, a nyomtatott adatok döntenek.
+  if(!codes.length&&ean)return {rows:[],ean:true};
   const names=['Vonalkód lot','Vonalkód lejárat','Termékkód'];
   const unread=why=>names.slice(0,gtin?3:2).map(name=>({name,want:'',got:why,state:'warn'}));
   if(!codes.length)return {rows:unread('nem olvasható')};
@@ -394,6 +422,7 @@ function seek(rows){
   el.innerHTML=[...new Set(open.map(wanted))].map(v=>'<div>'+MARK.q+'Keresd: '+esc(v)+'</div>').join('');
   el.hidden=!open.length;
 }
+const eanNote=code=>code.ean?'<p class="eannote">EAN-13 vonalkód: nincs benne lot és lejárat, csak a nyomtatott adatokat ellenőriztem.</p>':'';
 function table(rows,manual){
   const list=rows.filter(r=>r.name!=='Termékkód'||r.state!=='ok').sort((a,b)=>ORDER.indexOf(a.name)-ORDER.indexOf(b.name));
   return '<table>'+list.map(r=>{
@@ -467,8 +496,15 @@ function labelCrop(bmp){
   return c;
 }
 // Először a címke, ha valami nem egyértelmű, a teljes fotó is. Ellentmondás esetén sárga, soha nem zöld.
-async function printed(bmp){
-  const tries=[...(bar?[()=>labelCrop(bmp)]:[]),()=>straighten(toCanvas(bmp,1800))];
+// Elforgatva nyomtatott mező (pl. álló dátum): a fotót negyed fordulattal is elolvassuk.
+function sideways(bmp,a){
+  const src=toCanvas(bmp,1800),k=src.width/bmp.width,c=document.createElement('canvas');c.width=src.height;c.height=src.width;
+  const g=c.getContext('2d',{willReadFrequently:true});g.translate(c.width/2,c.height/2);g.rotate(a);g.scale(k,k);g.translate(-bmp.width/2,-bmp.height/2);
+  c.m=g.getTransform();g.imageSmoothingQuality='high';g.drawImage(bmp,0,0);return c;
+}
+async function printed(bmp,turned){
+  const tries=[...(bar?[()=>labelCrop(bmp)]:[]),()=>straighten(toCanvas(bmp,1800)),
+    ...(turned?[()=>sideways(bmp,Math.PI/2),()=>sideways(bmp,-Math.PI/2)]:[])];
   const seen=[[],[],[]];let rows;
   for(const t of tries){
     const c=t(),text=await readText(c);
@@ -498,26 +534,28 @@ async function handle(f){
     bmp=await createImageBitmap(f);
     let codes;[bmp,codes]=await orient(bmp);
     code=checkCode(codes);
-    const text=await printed(bmp);
+    const text=await printed(bmp,code.ean);
     rows=[...code.rows,...text];
   }catch(err){console.error(err);ocr=null;if(mine===run){status('warn','Fotózd újra','hiba az olvasásnál');$('retake').hidden=false;actions('warn')}return}
   if(mine!==run)return;
   const state=finish(rows),d=$('details'),shot=$('shot');
   if(navigator.vibrate)navigator.vibrate(state==='ok'?80:[300,100,300]);
-  const printedUnsure=state==='warn'&&code.rows.every(r=>r.state==='ok')&&bar;
+  // EAN-13-as címkénél nincs vonalkód-megerősítés, ezért legalább egy nyomtatott adatnak egyeznie kell.
+  const printedUnsure=state==='warn'&&code.rows.every(r=>r.state==='ok')&&(bar||code.ean&&rows.some(r=>r.state==='ok'));
   if(printedUnsure){
     manual={gtin:code.gtin};
     const unsure=n=>rows.some(r=>r.name===n&&r.state==='warn');
     shot.className='zoom';
     // A nyomtatott mezők a vonalkód fölött is lehetnek: ilyenkor a fölötte lévő részt nagyítjuk.
-    const up=packedLabel||rows.some(r=>/^Nyomtatott/.test(r.name)&&r.quad&&(r.quad.reduce((a,p)=>a+p.y,0)/4<bar.y)!==flip);
+    const up=packedLabel||!!bar&&rows.some(r=>/^Nyomtatott/.test(r.name)&&r.quad&&(r.quad.reduce((a,p)=>a+p.y,0)/4<bar.y)!==flip);
     const fields=unsure('Nyomtatott lot')||unsure('Nyomtatott lejárat');
-    shot.replaceChildren(...[(unsure('Cikkszám')||up&&fields)&&below(bmp,1100,false,true),!up&&fields&&below(bmp,1100,false)].filter(Boolean));
+    if(code.ean){shot.className='thumb';shot.replaceChildren(preview(bmp,rows.filter(r=>r.state==='ok')))}
+    else shot.replaceChildren(...[(unsure('Cikkszám')||up&&fields)&&below(bmp,1100,false,true),!up&&fields&&below(bmp,1100,false)].filter(Boolean));
     status('warn','Döntsd el szemmel','nem biztos az olvasás');
-    d.innerHTML=table(rows,true);d.hidden=false;seek(rows);shot.hidden=false;
+    d.innerHTML=table(rows,true)+eanNote(code);d.hidden=false;seek(rows);shot.hidden=false;
     actions('ok');return;
   }
-  d.innerHTML=table(rows,false);d.hidden=false;diffs(rows);
+  d.innerHTML=table(rows,false)+eanNote(code);d.hidden=false;diffs(rows);
   if(state==='warn')$('retake').hidden=false;
   else{
     // vonalkód keret: zöld, ha a benne lévő adatok egyeznek, piros, ha bármelyik eltér
@@ -533,7 +571,7 @@ function actions(state){
   $('newProduct').hidden=false;
 }
 $('shootLabel').onclick=()=>{if(manual)gtin=gtin||manual.gtin}; // továbblépés = szemmel elfogadva
-$('newProduct').onclick=()=>{$('art').value='';$('date').value='';$('days').value='';auto=false;refresh();scrollTo(0,0)};
+$('newProduct').onclick=()=>{$('art').value='';$('date').value='';$('lot').value='';$('days').value='';auto=false;refresh();scrollTo(0,0)};
 // Demo lista: ha a fájl nincs fent, az app lista nélkül működik tovább.
 fetch('demo-lista.csv',{cache:'no-cache'}).then(r=>r.ok?r.text():null).then(t=>{
   if(t===null)return;
