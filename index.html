@@ -80,6 +80,32 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 #newProduct{flex:1;background:#F0F4BF}
 #shootLabel{flex:2;background:#d8e2dc}
 #shootLabel.first{color:#14532d}
+footer{flex-wrap:wrap}
+footer>#report{flex:0 0 100%;background:#fecaca}
+footer>#report.done{background:#e5e5e5}
+#logBtn{flex:1;background:#E2D6F5}
+footer>#testnote{display:block;flex:0 0 100%;height:auto;font:12px/1.4 -apple-system,system-ui,sans-serif;color:#555;text-align:center}
+#logview{flex:1;display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
+.loghead{display:flex;justify-content:space-between;align-items:center}
+.loghead button{height:36px;padding:0 14px;border:0;border-radius:10px;background:#F0F4BF;color:#111;font:600 13px -apple-system,system-ui,sans-serif}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;text-align:center}
+.stats div{background:#fff;border-radius:12px;padding:8px 4px}
+.stats span{display:block;font-size:11px;color:#555}
+.stats b{font-size:20px}
+.stats div+div b{color:#b91c1c}
+#logList{background:#fff;border-radius:14px;padding:2px 12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eee}
+.row:last-child{border-bottom:0}
+.row img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.row img.big{width:100%;height:auto;order:2}
+.row>div{flex:1;min-width:0}
+.row p{margin:0;display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.row small{font-size:11px;color:#666}
+.row em{display:block;font-style:normal;font-size:13px;color:#b91c1c;line-height:1.35;white-space:pre-line}
+#logFoot{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+#lastSave{font-size:12px;color:#555;text-align:center}
+#export{height:50px;border:0;border-radius:12px;background:#D4F0F0;color:#111;font:600 16px -apple-system,system-ui,sans-serif}
+#export:disabled{opacity:.5}
 #update[hidden]{display:none!important}
 </style></head><body>
 <header><h1>Címke ellenőrző</h1><span id="offline" role="status">Letöltés… ne zárd be</span></header>
@@ -103,7 +129,7 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 <div><i class="m-bad" aria-hidden="true">✕</i><span>eltér, vizsgáld meg a címkét</span></div>
 <div><i aria-hidden="true"><span class="m-q">?</span></i><span>bizonytalan, nézd meg szemmel</span></div>
 </div>
-<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.30 10:39</div>
+<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.30 18:14</div>
 </div>
 <div id="status" role="status" hidden></div>
 <div id="shot" hidden></div>
@@ -113,7 +139,16 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 <div class="box"><b>Tipp:</b> legyen az egész címke a képen, egyenesen, jó fényben vagy vakuval.</div>
 <div class="sad"><svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="#c4c4c4" stroke-width="5" stroke-linecap="round"><circle cx="60" cy="60" r="52"/><circle cx="42" cy="48" r="5" fill="#c4c4c4" stroke="none"/><circle cx="78" cy="48" r="5" fill="#c4c4c4" stroke="none"/><path d="M38 86 Q60 66 82 86"/></svg></div>
 </div>
+<div id="logview" hidden>
+<div class="loghead"><h1>Napló</h1><button type="button" id="logBack">Vissza</button></div>
+<div class="stats"><div><span>Ellenőrzés</span><b id="nChecks">0</b></div><div><span>Valódi hiba</span><b id="nErrors">0</b></div></div>
+<div id="logList" hidden></div>
+<div id="logFoot"><div id="lastSave" role="status"></div><button type="button" id="export">Exportálás (e-mail, Drive)</button></div>
+</div>
 <footer>
+<div id="testnote"><b>Teszt verzió</b> – ne töröld a böngésző adatait,<br>mert elvész a cikklista és a napló.</div>
+<button type="button" id="report" hidden>Hibás – naplóba</button>
+<button type="button" id="logBtn">Napló</button>
 <button type="button" id="newProduct" hidden>Új címke</button>
 <label id="shootLabel" class="first" hidden><span id="shootText">Címke fotózása</span><input type="file" accept="image/*" capture="environment" id="file" hidden></label>
 </footer>
@@ -187,7 +222,7 @@ function compute(){
   return {art,lot:l,prod,e,yymmdd:pad(e.getFullYear()%100)+pad(e.getMonth()+1)+pad(e.getDate()),date:hu(e),expired:e<today,future:prod>today};
 }
 const RESULT=['status','shot','details','diffs','retake'];
-function clearResult(){manual=null;for(const id of RESULT)$(id).hidden=true}
+function clearResult(){manual=null;$('report').hidden=true;$('testnote').hidden=true;for(const id of RESULT)$(id).hidden=true}
 // Cikkszám-lista (cikkszám;nap). Csak a telefonon tárolódik, a netre nem megy fel.
 const LKEY='cimke-lista';
 // A saját (betöltött) lista elsőbbséget kap; ha nincs, a repóban lévő demo-lista.csv töltődik be.
@@ -231,7 +266,7 @@ function listNote(art,n){
 }
 function refresh(){
   run++;clearResult();exp=compute();gtin=null;
-  $('newProduct').hidden=true;$('shootLabel').hidden=!exp;$('shootText').textContent='Címke fotózása';$('shootLabel').className='first';$('inputs').hidden=false;
+  $('newProduct').hidden=true;$('shootLabel').hidden=!exp;$('logBtn').hidden=false;$('testnote').hidden=false;$('shootText').textContent='Címke fotózása';$('shootLabel').className='first';$('inputs').hidden=false;
   const p=production(),art=$('art').value.trim(),n=$('days').value.trim();
   const tile=(name,value)=>`<div><span>${name}</span><b>${value}</b></div>`;
   $('calc').innerHTML='<div class="tiles">'+tile('Cikkszám',/^3\d{5}$/.test(art)?art:'–')+tile('Keresendő lot',p?'L'+p.lot:'–')+tile('Lejárat',p&&/^\d{1,4}$/.test(n)&&+n?expiry(p):'–')+'</div>'
@@ -358,10 +393,14 @@ async function orient(bmp){
   }
   return [bmp,codes];
 }
+// gs1Text: a címkén GS1 vonalkód felirata látszik (akkor is, ha maga a kód nem olvasható)
+let gs1Text=false;
 let packedLabel=false; // "Csomagolva" címke: a lot és a dátum a vonalkód FÖLÖTT van
 // Zöld csak pontos egyezésre; eltérő, de értelmes érték piros; minden más sárga.
 function checkText(text){
   const t=text.replace(/[ \t]/g,'');
+  // A GS1 vonalkód alatti felirat: (01)…, (10)…, (17)…; a zárójelet az OCR néha elhagyja.
+  if(/\((?:10|15|17)\)\d{5}|\(0[12]\)\d{14}|(?<!\d)0[12]\d{14}\D{0,2}1[0157]/.test(t))gs1Text=true;
   // Az OCR az L-t gyakran 1-nek vagy I-nek olvassa. A lot a sorban bárhol állhat, de külön "szóként".
   // A zárójeles sort (vonalkód alatti szöveg) kihagyjuk, hogy az ne igazolhassa a nyomtatott lotot.
   // "L" vagy "1." előtaggal az eltérő szám hiba; pont nélkül csak a pontos egyezés számít.
@@ -525,8 +564,8 @@ async function handle(f){
   if(!exp)return;
   clearResult();
   const mine=++run;
-  packedLabel=false;
-  $('inputs').hidden=true;$('shootLabel').hidden=true;$('newProduct').hidden=true;
+  packedLabel=false;gs1Text=false;
+  $('inputs').hidden=true;$('shootLabel').hidden=true;$('newProduct').hidden=true;$('logBtn').hidden=true;$('testnote').hidden=true;
   status('wait','Olvasom…','pár másodperc');scrollTo(0,0);
   await new Promise(r=>setTimeout(r,60));
   let code,rows,bmp;
@@ -535,6 +574,8 @@ async function handle(f){
     let codes;[bmp,codes]=await orient(bmp);
     code=checkCode(codes);
     const text=await printed(bmp,code.ean);
+    // Van GS1 kód a címkén, csak nem olvasható: a mellette lévő EAN-13 nem helyettesíti.
+    if(code.ean&&gs1Text){ean=false;code=checkCode([])}
     rows=[...code.rows,...text];
   }catch(err){console.error(err);ocr=null;if(mine===run){status('warn','Fotózd újra','hiba az olvasásnál');$('retake').hidden=false;actions('warn')}return}
   if(mine!==run)return;
@@ -552,10 +593,13 @@ async function handle(f){
     if(code.ean){shot.className='thumb';shot.replaceChildren(preview(bmp,rows.filter(r=>r.state==='ok')))}
     else shot.replaceChildren(...[(unsure('Cikkszám')||up&&fields)&&below(bmp,1100,false,true),!up&&fields&&below(bmp,1100,false)].filter(Boolean));
     status('warn','Döntsd el szemmel','nem biztos az olvasás');
+    countCheck();offerReport(bmp,rows,true);
     d.innerHTML=table(rows,true)+eanNote(code);d.hidden=false;seek(rows);shot.hidden=false;
     actions('ok');return;
   }
   d.innerHTML=table(rows,false)+eanNote(code);d.hidden=false;diffs(rows);
+  if(state!=='warn')countCheck();
+  if(state==='bad')offerReport(bmp,rows,false);
   if(state==='warn')$('retake').hidden=false;
   else{
     // vonalkód keret: zöld, ha a benne lévő adatok egyeznek, piros, ha bármelyik eltér
@@ -572,6 +616,83 @@ function actions(state){
 }
 $('shootLabel').onclick=()=>{if(manual)gtin=gtin||manual.gtin}; // továbblépés = szemmel elfogadva
 $('newProduct').onclick=()=>{$('art').value='';$('date').value='';$('lot').value='';$('days').value='';auto=false;refresh();scrollTo(0,0)};
+// Napló: a felhasználó által megerősített hibás címkék. Csak ezen a telefonon tárolódik.
+const CHECKS='cimke-ellenorzes',SAVED='cimke-mentes';
+const num=k=>{try{return +localStorage.getItem(k)||0}catch(e){return 0}};
+const put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const countCheck=()=>put(CHECKS,num(CHECKS)+1);
+let dbp=null;
+function db(){
+  return dbp||(dbp=new Promise((ok,no)=>{const r=indexedDB.open('cimke-naplo',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('hibak',{keyPath:'id',autoIncrement:true});
+    r.onsuccess=()=>ok(r.result);r.onerror=()=>{dbp=null;no(r.error)}}));
+}
+async function store(mode,fn){
+  const d=await db();
+  return new Promise((ok,no)=>{const t=d.transaction('hibak',mode),r=fn(t.objectStore('hibak'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)});
+}
+const entries=async()=>(await store('readonly',o=>o.getAll())).reverse();
+// Mi volt a hiba: piros eredménynél a talált és a helyes érték, szemmel döntésnél a nem olvasott mezők.
+function describe(rows,byEye){
+  if(byEye){const open=rows.filter(r=>r.state==='warn');return 'Szemmel hibás: '+open.map(r=>r.name.toLowerCase()).join(', ')+'\nhelyes: '+[...new Set(open.map(wanted))].join(', ')}
+  const out=rows.filter(r=>r.state==='bad').sort((a,b)=>ORDER.indexOf(a.name)-ORDER.indexOf(b.name)).map(r=>r.name+': '+r.got+'\nhelyes: '+wanted(r));
+  if(exp.expired)out.push('Lejárt szavatosság: '+exp.date);
+  return out.join('\n');
+}
+let pending=null;
+// A gombon látszik, hány hiba van a naplóban.
+const badge=()=>store('readonly',o=>o.count()).then(n=>$('logBtn').textContent=n?'Napló ('+n+')':'Napló').catch(()=>{});
+badge();
+function offerReport(bmp,rows,byEye){
+  const src=preview(bmp,rows.filter(r=>!byEye||r.state==='ok')),k=Math.min(1,480/Math.max(src.width,src.height)),c=document.createElement('canvas');
+  c.width=Math.round(src.width*k);c.height=Math.round(src.height*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  pending={id:null,entry:{time:Date.now(),art:exp.art,lot:exp.lot,what:describe(rows,byEye),img:c.toDataURL('image/jpeg',.7)}};
+  reportButton('Hibás – naplóba');
+}
+function reportButton(text){const b=$('report');b.textContent=text;b.className=pending&&pending.id?'done':'';b.hidden=false;b.disabled=false}
+$('report').onclick=async()=>{
+  const p=pending;if(!p)return;
+  $('report').disabled=true;
+  try{
+    if(p.id){await store('readwrite',o=>o.delete(p.id));p.id=null}
+    else{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});p.id=await store('readwrite',o=>o.add(p.entry))}
+    badge();
+    if(p===pending)reportButton(p.id?'✓ Naplóba került – visszavonás':'Hibás – naplóba');
+  }catch(e){if(p===pending)reportButton('Nem sikerült menteni, próbáld újra')}
+};
+const stamp=t=>{const d=new Date(t);return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'. '+pad(d.getHours())+':'+pad(d.getMinutes())};
+const entryRow=e=>`<div class="row"><img src="${esc(e.img)}" alt="Kis kép a címkéről"><div><p><b>${esc(e.art)}</b><small>${stamp(e.time)}</small></p><em>${esc(e.what)}</em></div></div>`;
+function lastSave(){
+  const t=num(SAVED),day=v=>new Date(v).setHours(0,0,0,0),n=Math.round((day(Date.now())-day(t))/864e5);
+  $('lastSave').textContent=!t?'Még nem volt mentés':'Utolsó mentés: '+(n?n+' napja':'ma');
+}
+let logged=[],hiddenByLog=[];
+async function showLog(){
+  try{logged=await entries()}catch(e){logged=[]}
+  $('nChecks').textContent=num(CHECKS);$('nErrors').textContent=logged.length;
+  $('logList').innerHTML=logged.map(entryRow).join('');$('logList').hidden=!logged.length;
+  $('export').disabled=!logged.length;lastSave();
+  hiddenByLog=[document.querySelector('header'),$('inputs'),document.querySelector('footer')];
+  hiddenByLog.forEach(el=>el.hidden=true);$('logview').hidden=false;scrollTo(0,0);
+}
+function hideLog(){if($('logview').hidden)return;$('logview').hidden=true;hiddenByLog.forEach(el=>el.hidden=false)}
+// A telefon "vissza" gombja is a naplóból lépjen vissza, ne zárja be az appot.
+$('logBtn').onclick=async()=>{await showLog();history.pushState({log:1},'')};
+$('logBack').onclick=()=>history.back();
+addEventListener('popstate',hideLog);
+$('logList').onclick=e=>{if(e.target.tagName==='IMG')e.target.classList.toggle('big')};
+// Mentés egyetlen HTML fájlba, képekkel: bármelyik telefonon vagy gépen megnyitható.
+$('export').onclick=async()=>{
+  const d=new Date(),day=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  const html='<!doctype html><meta charset="utf-8"><meta content="width=device-width" name="viewport"><title>Címke napló '+day+'</title><style>body{font-family:sans-serif;max-width:640px;margin:auto;padding:12px}.row{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #ddd}img{width:240px;max-width:45%;height:auto;align-self:flex-start}p{margin:0;display:flex;gap:12px}em{font-style:normal;white-space:pre-line;color:#b91c1c}<\/style><h1>Címke napló – '+day+'</h1><p>Ellenőrzés: '+num(CHECKS)+' · Valódi hiba: '+logged.length+'</p>'+logged.map(entryRow).join('');
+  const file=new File([html],'cimke-naplo-'+day+'.html',{type:'text/html'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:'Címke napló '+day});
+    else download(file);
+  }catch(e){if(e.name==='AbortError')return;download(file)}
+  put(SAVED,Date.now());lastSave();
+};
+function download(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 // Demo lista: ha a fájl nincs fent, az app lista nélkül működik tovább.
 fetch('demo-lista.csv',{cache:'no-cache'}).then(r=>r.ok?r.text():null).then(t=>{
   if(t===null)return;
