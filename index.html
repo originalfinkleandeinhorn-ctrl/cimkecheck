@@ -91,16 +91,18 @@ footer>#report.done{background:#e5e5e5}
 .stats div{background:#fff;border-radius:12px;padding:8px 4px}
 .stats span{display:block;font-size:11px;color:#555}
 .stats b{font-size:20px}
-.stats div+div b{color:#b91c1c}
+.stats div+div{background:#fecaca}
 #logList{background:#fff;border-radius:14px;padding:2px 12px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eee}
 .row:last-child{border-bottom:0}
-.row img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.row img{width:52px;height:52px;object-fit:cover;border-radius:8px}
 .row img.big{width:100%;height:auto;order:2}
 .row>div{flex:1;min-width:0}
-.row p{margin:0;display:flex;justify-content:space-between;gap:8px;font-size:14px}
-.row small{font-size:11px;color:#666}
-.row em{display:block;font-style:normal;font-size:13px;color:#b91c1c;line-height:1.35;white-space:pre-line}
+.row p{margin:0;display:flex;justify-content:space-between;gap:8px;font-size:12px}
+.row small{font-size:10px;color:#666}
+.row>.errs{flex:1 1 100%;order:3;display:grid;grid-template-columns:minmax(0,1fr) 76px 76px;column-gap:8px;font-size:12px;line-height:1.9;text-align:right}
+.errs span:nth-child(3n+1){text-align:left}
+.errs em{font-style:normal;font-weight:600;color:#b91c1c}
 #logFoot{margin-top:auto;display:flex;flex-direction:column;gap:6px}
 #lastSave{font-size:12px;color:#555;text-align:center}
 #export{height:50px;border:0;border-radius:12px;background:#D4F0F0;color:#111;font:600 16px -apple-system,system-ui,sans-serif}
@@ -129,7 +131,7 @@ footer>#report.done{background:#e5e5e5}
 <div><i class="m-bad" aria-hidden="true">✕</i><span>eltér, vizsgáld meg a címkét</span></div>
 <div><i aria-hidden="true"><span class="m-q">?</span></i><span>bizonytalan, nézd meg szemmel</span></div>
 </div>
-<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.31 06:16</div>
+<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.31 06:36</div>
 </div>
 <div id="status" role="status" hidden></div>
 <div id="shot" hidden></div>
@@ -632,7 +634,7 @@ async function store(mode,fn){
 const entries=async()=>(await store('readonly',o=>o.getAll())).reverse();
 // Mi volt a hiba: piros eredménynél a talált és a helyes érték, szemmel döntésnél a nem olvasott mezők.
 function describe(rows,byEye){
-  if(byEye){const open=rows.filter(r=>r.state==='warn');return 'Szemmel hibás: '+open.map(r=>r.name.toLowerCase()).join(', ')+'\nhelyes: '+[...new Set(open.map(wanted))].join(', ')}
+  if(byEye){const open=rows.filter(r=>r.state==='warn');return open.map(r=>r.name+': szemmel\nhelyes: '+wanted(r)).join('\n')}
   const out=rows.filter(r=>r.state==='bad').sort((a,b)=>ORDER.indexOf(a.name)-ORDER.indexOf(b.name)).map(r=>r.name+': '+r.got+'\nhelyes: '+wanted(r));
   if(exp.expired)out.push('Lejárt szavatosság: '+exp.date);
   return out.join('\n');
@@ -659,7 +661,23 @@ $('report').onclick=async()=>{
   }catch(e){if(p===pending)reportButton('Nem sikerült menteni, próbáld újra')}
 };
 const stamp=t=>{const d=new Date(t);return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'. '+pad(d.getHours())+':'+pad(d.getMinutes())};
-const entryRow=e=>`<div class="row"><img src="${esc(e.img)}" alt="Kis kép a címkéről"><div><p><b>${esc(e.art)}</b><small>${stamp(e.time)}</small></p><em>${esc(e.what)}</em></div></div>`;
+// Hibánként egy sor: mező, ami a címkén volt (piros), és a helyes érték.
+function errorLines(what){
+  const out=[];
+  for(const l of what.split('\n')){
+    const i=l.indexOf(': '),name=l.slice(0,i),value=l.slice(i+2);
+    if(name==='helyes'){
+      const open=out.filter(e=>e.want===undefined),vals=value.split(', ');
+      open.forEach((e,n)=>e.want=vals[n]??vals[vals.length-1]);
+    }else if(name==='Szemmel hibás')value.split(', ').forEach(n=>out.push({name:n[0].toUpperCase()+n.slice(1),got:'szemmel'}));
+    else out.push({name,got:value});
+  }
+  return out;
+}
+const entryRow=e=>{
+  const lines=errorLines(e.what);
+  return `<div class="row"><img src="${esc(e.img)}" alt="Kis kép a címkéről"><div><p><b>${esc(e.art)}</b><small>${stamp(e.time)}</small></p><small>${lines.length} hiba</small></div><div class="errs"><span></span><small>volt</small><small>helyes</small>${lines.map(l=>`<span>${esc(l.name)}</span><em>${esc(l.got)}</em><span>${esc(l.want??'–')}</span>`).join('')}</div></div>`;
+};
 function lastSave(){
   const t=num(SAVED),day=v=>new Date(v).setHours(0,0,0,0),n=Math.round((day(Date.now())-day(t))/864e5);
   $('lastSave').textContent=!t?'Még nem volt mentés':'Utolsó mentés: '+(n?n+' napja':'ma');
@@ -682,7 +700,7 @@ $('logList').onclick=e=>{if(e.target.tagName==='IMG')e.target.classList.toggle('
 // Mentés egyetlen HTML fájlba, képekkel: bármelyik telefonon vagy gépen megnyitható.
 $('export').onclick=async()=>{
   const d=new Date(),day=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-  const html='<!doctype html><meta charset="utf-8"><meta content="width=device-width" name="viewport"><title>Címke napló '+day+'</title><style>body{font-family:sans-serif;max-width:640px;margin:auto;padding:12px}.row{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #ddd}img{width:240px;max-width:45%;height:auto;align-self:flex-start}p{margin:0;display:flex;gap:12px}em{font-style:normal;white-space:pre-line;color:#b91c1c}<\/style><h1>Címke napló – '+day+'</h1><p>Ellenőrzés: '+num(CHECKS)+' · Valódi hiba: '+logged.length+'</p>'+logged.map(entryRow).join('');
+  const html='<!doctype html><meta charset="utf-8"><meta content="width=device-width" name="viewport"><title>Címke napló '+day+'</title><style>body{font-family:sans-serif;max-width:640px;margin:auto;padding:12px}.row{display:flex;flex-wrap:wrap;gap:12px;padding:12px 0;border-bottom:1px solid #ddd}img{width:240px;max-width:60%;height:auto;align-self:flex-start}p{margin:0;display:flex;gap:12px}.errs{flex:1 1 100%;display:grid;grid-template-columns:minmax(0,1fr) 6.5em 6.5em;gap:4px 14px;text-align:right}.errs span:nth-child(3n+1){text-align:left}em{font-style:normal;font-weight:bold;color:#b91c1c}small{color:#666}<\/style><h1>Címke napló – '+day+'</h1><p>Ellenőrzés: '+num(CHECKS)+' · Valódi hiba: '+logged.length+'</p>'+logged.map(entryRow).join('');
   const file=new File([html],'cimke-naplo-'+day+'.html',{type:'text/html'});
   try{
     if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:'Címke napló '+day});
