@@ -83,8 +83,7 @@ footer>*{height:50px;border:0;border-radius:12px;display:flex;align-items:center
 footer{flex-wrap:wrap}
 footer>#report{flex:0 0 100%;background:#fecaca}
 footer>#report.done{background:#e5e5e5}
-#logBtn{flex:1;background:#E2D6F5}
-footer>#testnote{display:block;flex:0 0 100%;height:auto;font:12px/1.4 -apple-system,system-ui,sans-serif;color:#555;text-align:center}
+.list #logBtn{border:0;background:#E2D6F5}
 #logview{flex:1;display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
 .loghead{display:flex;justify-content:space-between;align-items:center}
 .loghead button{height:36px;padding:0 14px;border:0;border-radius:10px;background:#F0F4BF;color:#111;font:600 13px -apple-system,system-ui,sans-serif}
@@ -121,6 +120,7 @@ footer>#testnote{display:block;flex:0 0 100%;height:auto;font:12px/1.4 -apple-sy
 <div class="list"><span id="listInfo"></span>
 <label id="listLoad">Lista betöltése<input type="file" id="listFile" accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden></label>
 <button type="button" id="listDel" hidden>Törlés</button>
+<button type="button" id="logBtn">Napló</button>
 <div id="listMsg" role="alert"></div></div>
 </div>
 <div class="box"><b>Tipp:</b> legyen az egész címke a képen, egyenesen, jó fényben vagy vakuval.</div>
@@ -129,7 +129,7 @@ footer>#testnote{display:block;flex:0 0 100%;height:auto;font:12px/1.4 -apple-sy
 <div><i class="m-bad" aria-hidden="true">✕</i><span>eltér, vizsgáld meg a címkét</span></div>
 <div><i aria-hidden="true"><span class="m-q">?</span></i><span>bizonytalan, nézd meg szemmel</span></div>
 </div>
-<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.30 21:14</div>
+<div class="lic">PaddleOCR (Apache 2.0), ONNX Runtime (MIT)<br>Verzió: 2026.12.31 06:16</div>
 </div>
 <div id="status" role="status" hidden></div>
 <div id="shot" hidden></div>
@@ -146,9 +146,7 @@ footer>#testnote{display:block;flex:0 0 100%;height:auto;font:12px/1.4 -apple-sy
 <div id="logFoot"><div id="lastSave" role="status"></div><button type="button" id="export">Exportálás (e-mail, Drive)</button></div>
 </div>
 <footer>
-<div id="testnote"><b>Teszt verzió</b> – ne töröld a böngésző adatait,<br>mert elvész a cikklista és a napló.</div>
 <button type="button" id="report" hidden>Hibás – naplóba</button>
-<button type="button" id="logBtn">Napló</button>
 <button type="button" id="newProduct" hidden>Új címke</button>
 <label id="shootLabel" class="first" hidden><span id="shootText">Címke fotózása</span><input type="file" accept="image/*" capture="environment" id="file" hidden></label>
 </footer>
@@ -222,7 +220,7 @@ function compute(){
   return {art,lot:l,prod,e,yymmdd:pad(e.getFullYear()%100)+pad(e.getMonth()+1)+pad(e.getDate()),date:hu(e),expired:e<today,future:prod>today};
 }
 const RESULT=['status','shot','details','diffs','retake'];
-function clearResult(){manual=null;$('report').hidden=true;$('testnote').hidden=true;for(const id of RESULT)$(id).hidden=true}
+function clearResult(){manual=null;$('report').hidden=true;for(const id of RESULT)$(id).hidden=true}
 // Cikkszám-lista (cikkszám;nap). Csak a telefonon tárolódik, a netre nem megy fel.
 const LKEY='cimke-lista';
 // A saját (betöltött) lista elsőbbséget kap; ha nincs, a repóban lévő demo-lista.csv töltődik be.
@@ -266,7 +264,7 @@ function listNote(art,n){
 }
 function refresh(){
   run++;clearResult();exp=compute();gtin=null;
-  $('newProduct').hidden=true;$('shootLabel').hidden=!exp;$('logBtn').hidden=false;$('testnote').hidden=false;$('shootText').textContent='Címke fotózása';$('shootLabel').className='first';$('inputs').hidden=false;
+  $('newProduct').hidden=true;$('shootLabel').hidden=!exp;$('logBtn').hidden=false;$('shootText').textContent='Címke fotózása';$('shootLabel').className='first';$('inputs').hidden=false;
   const p=production(),art=$('art').value.trim(),n=$('days').value.trim();
   const tile=(name,value)=>`<div><span>${name}</span><b>${value}</b></div>`;
   $('calc').innerHTML='<div class="tiles">'+tile('Cikkszám',/^3\d{5}$/.test(art)?art:'–')+tile('Keresendő lot',p?'L'+p.lot:'–')+tile('Lejárat',p&&/^\d{1,4}$/.test(n)&&+n?expiry(p):'–')+'</div>'
@@ -565,7 +563,7 @@ async function handle(f){
   clearResult();
   const mine=++run;
   packedLabel=false;gs1Text=false;
-  $('inputs').hidden=true;$('shootLabel').hidden=true;$('newProduct').hidden=true;$('logBtn').hidden=true;$('testnote').hidden=true;
+  $('inputs').hidden=true;$('shootLabel').hidden=true;$('newProduct').hidden=true;$('logBtn').hidden=true;
   status('wait','Olvasom…','pár másodperc');scrollTo(0,0);
   await new Promise(r=>setTimeout(r,60));
   let code,rows,bmp;
